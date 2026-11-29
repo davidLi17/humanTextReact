@@ -1,3 +1,4 @@
+import { installWebWordMarks } from "./webWordMarks";
 import { ElementPicker } from "./elementPicker";
 import { contentLogger, initializeLogger } from "@/entrypoints/shared/logger";
 import { MessageHandler } from "./messageHandler";
@@ -17,6 +18,7 @@ export default defineContentScript({
     injectStyles();
 
     // 初始化管理器
+    const removeWordMarks = installWebWordMarks(refresh => ctx.addEventListener(window, "wxt:locationchange", refresh));
     const popupManager = new PopupManager();
     const elementPicker = new ElementPicker();
     const selectionActionBar = new SelectionActionBar(popupManager);
@@ -31,6 +33,7 @@ export default defineContentScript({
     const cleanupShortcuts = initContentShortcuts(popupManager);
 
     ctx.onInvalidated(() => {
+      removeWordMarks();
       cleanupShortcuts();
       elementPicker.destroy();
       selectionActionBar.destroy();

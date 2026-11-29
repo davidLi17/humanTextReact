@@ -28,6 +28,7 @@ describe("SettingsUtils", () => {
                 return {
                   settings: {
                     apiKey: "sk-sync-123",
+                    baseUrl: DEFAULT_SETTINGS.baseUrl,
                     model: "kimi-k2-custom",
                     thinkingEnabled: true,
                   },
@@ -68,6 +69,7 @@ describe("SettingsUtils", () => {
                 return {
                   settings: {
                     apiKey: "sk-local-456",
+                    baseUrl: DEFAULT_SETTINGS.baseUrl,
                     temperature: 0.2,
                     showSelectionToolbar: false,
                   },
@@ -96,6 +98,7 @@ describe("SettingsUtils", () => {
               if (Array.isArray(key)) {
                 return {
                   apiKey: "sk-legacy-sync",
+                  baseUrl: DEFAULT_SETTINGS.baseUrl,
                   model: "legacy-model",
                 };
               }
@@ -126,6 +129,7 @@ describe("SettingsUtils", () => {
               if (Array.isArray(key)) {
                 return {
                   apiKey: "sk-legacy-local",
+                  baseUrl: DEFAULT_SETTINGS.baseUrl,
                   theme: "dark",
                 };
               }
@@ -139,6 +143,53 @@ describe("SettingsUtils", () => {
       expect(settings.apiKey).toBe("sk-legacy-local");
       expect(settings.theme).toBe("dark");
       expect(settings.model).toBe(DEFAULT_SETTINGS.model);
+    });
+
+    test("新同步地址不得借用本机密钥，其他云端设置保持同步", async () => {
+      const local = { baseUrl: "https://a.example/old", model: "local-model", apiKey: "sk-local", updatedAt: 1 };
+      const sync = { baseUrl: "https://b.example/new", model: "remote-model", theme: "dark", updatedAt: 2 };
+      setTestGlobal("browser", { storage: {
+        local: { get: async (key) => key === "settings" ? { settings: local } : {} },
+        sync: { get: async (key) => key === "settings" ? { settings: sync } : {} },
+      } });
+      const settings = await SettingsUtils.getSettings();
+      expect(settings).toMatchObject({
+        baseUrl: local.baseUrl, model: local.model, apiKey: local.apiKey, theme: "dark",
+      });
+    });
+
+    test("未知来源的本机密钥不会绑定同步入口，明确清空不恢复旧密钥", async () => {
+      let apiKey = "unknown-origin-old-key";
+      const sync = { baseUrl: "https://b.example/new", model: "remote-model", apiKey: "old-sync-key", updatedAt: 2 };
+      setTestGlobal("browser", { storage: {
+        local: { get: async (key) => key === "settings" ? { settings: { apiKey, updatedAt: 1 } }
+          : { apiKey: "old-top-level-key", baseUrl: "https://x.example/legacy" } },
+        sync: { get: async (key) => key === "settings" ? { settings: sync } : {} },
+      } });
+      expect(await SettingsUtils.getSettings()).toMatchObject({ baseUrl: sync.baseUrl, apiKey: "" });
+      apiKey = "";
+      expect(await SettingsUtils.getSettings()).toMatchObject({ baseUrl: sync.baseUrl, apiKey: "" });
+    });
+
+    test("跨站地址写入不能携带旧密钥；明确清空后可写入且不再恢复顶层旧密钥", async () => {
+      let local = { baseUrl: "https://a.example/old", model: "local-model", apiKey: "sk-local" };
+      let sync;
+      setTestGlobal("browser", { storage: {
+        local: {
+          get: async (key) => key === "settings" ? { settings: local } : { apiKey: "old-top-level-key", baseUrl: "https://a.example/old" },
+          set: async ({ settings }) => { local = settings; },
+        },
+        sync: {
+          get: async () => ({}),
+          set: async ({ settings }) => { sync = settings; },
+        },
+      } });
+      await expect(SettingsUtils.setSettings({ baseUrl: "https://b.example/new" })).rejects.toThrow("先清空");
+      expect(local.baseUrl).toBe("https://a.example/old");
+      expect(sync).toBeUndefined();
+      await SettingsUtils.setSettings({ baseUrl: "https://b.example/new", apiKey: "" });
+      expect(sync.apiKey).toBeUndefined();
+      expect(await SettingsUtils.getSettings()).toMatchObject({ baseUrl: "https://b.example/new", apiKey: "" });
     });
 
     test("returns full DEFAULT_SETTINGS when all storage operations throw or are empty", async () => {
@@ -172,6 +223,7 @@ describe("SettingsUtils", () => {
                 return {
                   settings: {
                     apiKey: "sk-valid-key",
+                    baseUrl: DEFAULT_SETTINGS.baseUrl,
                     thinkingEnabled: true,
                     showSelectionToolbar: false,
                     theme: "dark",
@@ -233,6 +285,7 @@ describe("SettingsUtils", () => {
     test("字号独立保存不重写其他设置，sync 失败后本机重开仍读取 local 新值", async () => {
       const syncSettings = {
         apiKey: "sk-kept",
+        baseUrl: DEFAULT_SETTINGS.baseUrl,
         theme: "light",
         fontScalePercent: 100,
       };
@@ -449,6 +502,7 @@ describe("SettingsUtils", () => {
             temperature: 0.1,
             theme: "light",
             apiKey: "sk-authoritative-local-key",
+            baseUrl: DEFAULT_SETTINGS.baseUrl,
             updatedAt: 1000,
           },
         },
@@ -529,6 +583,7 @@ describe("SettingsUtils", () => {
                     temperature: 0.7,
                     theme: "light",
                     apiKey: "sk-my-device-only-key",
+                    baseUrl: DEFAULT_SETTINGS.baseUrl,
                     updatedAt: 2000,
                   },
                 };
@@ -607,6 +662,7 @@ describe("SettingsUtils", () => {
             get: async () => ({
               settings: {
                 apiKey: "sk-changed-key",
+                baseUrl: DEFAULT_SETTINGS.baseUrl,
                 theme: "dark",
               },
             }),
@@ -638,6 +694,7 @@ describe("SettingsUtils", () => {
         settings: {
           newValue: {
             apiKey: "sk-changed-key",
+            baseUrl: DEFAULT_SETTINGS.baseUrl,
             theme: "dark",
           },
         },

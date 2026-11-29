@@ -108,9 +108,13 @@ describe("Content 浮窗生词本编辑器", () => {
     const saveButton = editor.querySelector(
       ".translator-jargon-save-btn"
     ) as HTMLButtonElement;
-    editor.dispatchEvent(
-      new page.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event
-    );
+    const submit = new page.Event("submit", { bubbles: true, cancelable: true });
+    editor.dispatchEvent(submit as unknown as Event);
+    await Promise.resolve();
+    expect(saveButton.disabled).toBe(false);
+    const userSubmit = new page.Event("submit", { bubbles: true, cancelable: true });
+    Object.defineProperty(userSubmit, "isTrusted", { value: true });
+    editor.dispatchEvent(userSubmit as unknown as Event);
     await Promise.resolve();
     expect(saveButton.disabled).toBe(true);
     expect(fields.every((field) => field.disabled)).toBe(true);

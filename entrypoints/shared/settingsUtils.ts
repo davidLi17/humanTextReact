@@ -28,6 +28,38 @@ interface StoredSettings extends Partial<UserSettings> {
   updatedAt?: number;
 }
 
+export function getApiOrigin(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  try {
+    const url = new URL(value.trim());
+    if ((url.protocol === "http:" || url.protocol === "https:") &&
+        !url.username && !url.password) return url.origin;
+  } catch { /* incomplete URL */ }
+}
+
+function bindSavedCredential(
+  resolved: StoredSettings,
+  local: StoredSettings | null,
+  sync: StoredSettings | null
+) {
+  if (local?.apiKey !== undefined) {
+    const originalOrigin = getApiOrigin(local.baseUrl);
+    resolved.apiKey = originalOrigin ? local.apiKey : "";
+    if (originalOrigin && SettingsUtils.isApiKeyConfigured(local.apiKey) &&
+        getApiOrigin(resolved.baseUrl) !== originalOrigin) {
+      resolved.baseUrl = local.baseUrl;
+      resolved.model = local.model ?? DEFAULT_SETTINGS.model;
+    }
+  } else if (SettingsUtils.isApiKeyConfigured(sync?.apiKey)) {
+    // Compatibility for already-synced legacy data only. Do not borrow a
+    // different endpoint or a default when the stored key has no known origin.
+    const originalOrigin = getApiOrigin(sync?.baseUrl);
+    resolved.apiKey = originalOrigin && originalOrigin === getApiOrigin(resolved.baseUrl)
+      ? sync?.apiKey
+      : "";
+  }
+}
+
 function normalizeSettings(
   settings: Partial<UserSettings> & { updatedAt?: number }
 ): UserSettings {
@@ -114,12 +146,18 @@ export class SettingsUtils {
         logger.warn("本地设置读取失败", localResult.reason);
       }
 
-      // 如果 localSettings 缺少 apiKey，尝试从 local 顶层 apiKey 读取
-      if (!localSettings?.apiKey) {
+      // Empty string is an explicit clear, not permission to revive a legacy key.
+      if ((localSettings || syncSettings) && localSettings?.apiKey === undefined) {
         try {
-          const localTopKey = await browserAPI.storage.local.get("apiKey");
-          if (localTopKey?.apiKey) {
-            localSettings = { ...localSettings, apiKey: localTopKey.apiKey };
+          const legacy = await browserAPI.storage.local.get(["apiKey", "baseUrl", "model"]);
+          if (this.isApiKeyConfigured(legacy?.apiKey)) {
+            const newer = localSettings;
+            localSettings = {
+              ...newer,
+              apiKey: legacy.apiKey,
+              baseUrl: legacy.baseUrl,
+              model: legacy.model,
+            };
           }
         } catch {}
       }
@@ -158,13 +196,7 @@ export class SettingsUtils {
           resolved = defaults({}, syncSettings, DEFAULT_SETTINGS);
         }
 
-        // 兼容旧版本迁移：若本地无有效 apiKey，而云端曾遗留有效 apiKey，暂存使用并避免丢失
-        if (
-          !this.isApiKeyConfigured(resolved.apiKey) &&
-          this.isApiKeyConfigured(syncSettings?.apiKey)
-        ) {
-          resolved.apiKey = syncSettings!.apiKey;
-        }
+        bindSavedCredential(resolved, localSettings, syncSettings);
 
         const normalized = normalizeSettings(resolved as UserSettings);
         return this.withStoredFontScale(browserAPI, normalized);
@@ -213,6 +245,7 @@ export class SettingsUtils {
         syncSettings,
         DEFAULT_SETTINGS
       ) as UserSettings;
+      bindSavedCredential(merged, localSettings, syncSettings);
       return this.withStoredFontScale(browserAPI, normalizeSettings(merged));
     }
 
@@ -316,23 +349,30 @@ export class SettingsUtils {
         existing = { ...localSettingsResult.value.settings };
       }
 
-      if (!existing.apiKey) {
+      if (existing.apiKey === undefined) {
         try {
-          const localKey = await browserAPI.storage.local.get("apiKey");
-          if (localKey?.apiKey) {
-            existing.apiKey = localKey.apiKey;
+          const legacy = await browserAPI.storage.local.get(["apiKey", "baseUrl", "model"]);
+          if (this.isApiKeyConfigured(legacy?.apiKey)) {
+            existing = {
+              ...existing,
+              apiKey: legacy.apiKey,
+              baseUrl: legacy.baseUrl,
+              model: legacy.model,
+            };
           }
         } catch {}
       }
 
-      if (Object.keys(existing).length === 0 || !existing.apiKey) {
-        if (
-          syncSettingsResult.status === "fulfilled" &&
-          syncSettingsResult.value?.settings
-        ) {
-          existing = defaults({}, existing, syncSettingsResult.value.settings);
-        }
+      const existingLocal = existing;
+      const existingSync = syncSettingsResult.status === "fulfilled"
+        ? syncSettingsResult.value?.settings ?? null
+        : null;
+      if (Object.keys(existing).length === 0 || existing.apiKey === undefined) {
+        existing = defaults({}, existing, existingSync);
+      } else {
+        existing = { ...existing };
       }
+      bindSavedCredential(existing, existingLocal, existingSync);
 
       const now = Date.now();
       const merged = defaults(
@@ -341,6 +381,14 @@ export class SettingsUtils {
         existing,
         DEFAULT_SETTINGS
       ) as UserSettings & { updatedAt?: number };
+
+      if (this.isApiKeyConfigured(merged.apiKey)) {
+        const origin = getApiOrigin(merged.baseUrl);
+        if (!origin || (merged.apiKey === existing.apiKey &&
+            origin !== getApiOrigin(existing.baseUrl))) {
+          throw new Error("更换 API 服务地址前，请先清空旧密钥并保存。");
+        }
+      }
 
       merged.fontScalePercent = normalizeFontScalePercent(
         merged.fontScalePercent
@@ -369,11 +417,11 @@ export class SettingsUtils {
         browserAPI.storage.local.set({ settings: localSettings }),
       ]);
 
-      if (
-        syncResult.status === "rejected" &&
-        localResult.status === "rejected"
-      ) {
-        throw localResult.reason || syncResult.reason;
+      if (localResult.status === "rejected" &&
+          (syncResult.status === "rejected" ||
+           Object.prototype.hasOwnProperty.call(newSettings, "apiKey"))) {
+        // Sync never persists a key or its deletion; it cannot stand in for local.
+        throw localResult.reason;
       }
       if (syncResult.status === "rejected") {
         logger.warn("同步设置保存失败，已保存在本地", syncResult.reason);

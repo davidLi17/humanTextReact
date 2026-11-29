@@ -1358,3 +1358,22 @@ body {
   .selection-context-tooltip { background: #111827; border-color: #243044; color: #f3f4f6; }
   .selection-context-tooltip p:last-child { color: #9ca3af; }
 }
+
+
+.quick-setup {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 14px;
+  border: 1px solid @border-color;
+  border-radius: 10px;
+  background: @background-color;
+
+  h3, p { margin: 0; }
+  .chip:disabled { cursor: default; opacity: 0.75; }
+
+  [data-theme="dark"] & {
+    border-color: #243044;
+    background: #111827;
+  }
+}

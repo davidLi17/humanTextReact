@@ -18,7 +18,7 @@ import type {
   DiagnosticLogSummary,
   DiagnosticSessionState,
 } from "@/entrypoints/shared/logger/types";
-import { SettingsUtils } from "@/entrypoints/shared/settingsUtils";
+import { getApiOrigin, SettingsUtils } from "@/entrypoints/shared/settingsUtils";
 import { FontScaleControl } from "@/entrypoints/shared/FontScaleControl";
 import { useFontScale } from "@/entrypoints/shared/useFontScale";
 import { useGenUiFeature } from "@/entrypoints/sidepanel/genui/useGenUiRequest";
@@ -51,7 +51,7 @@ import {
   Upload,
 } from "@icon-park/react";
 import { useEffect, useRef, useState } from "react";
-import { API_HINTS, API_PLATFORM_HINTS, MODEL_HINTS } from "./config";
+import { API_HINTS, API_PLATFORM_HINTS, MODEL_HINTS, QUICK_SETUP_APIS, QUICK_SETUP_SAMPLE } from "./config";
 import "./Options.less";
 import SelectionContextHelp from "./SelectionContextHelp";
 
@@ -83,6 +83,26 @@ interface TabItem {
   icon: typeof Api;
 }
 
+function canApplyQuickPreset({ baseUrl, model }: Pick<Settings, "baseUrl" | "model">) {
+  const endpoint = baseUrl.trim();
+  const modelId = model.trim();
+  return QUICK_SETUP_APIS.some((api) =>
+    (!endpoint || endpoint === api.url) && (!modelId || modelId === api.defaultModel)
+  );
+}
+
+function connectionErrorHint(error: unknown) {
+  const message = typeof error === "string" ? error : "";
+  // Never render the provider's error body: it can echo credentials.
+  if (message.startsWith("API Key无效")) return "密钥无效或已过期，请检查是否选对了服务商。";
+  if (message.startsWith("API 账户余额不足")) return "账户余额不足或套餐已过期。";
+  if (message.startsWith("无权访问")) return "当前账户无法使用该模型，请检查权限。";
+  if (message.startsWith("API地址或模型不存在")) return "接口地址或模型不存在，请核对设置。";
+  if (message.startsWith("请求频率过高")) return "请求频率过高，请稍后重试。";
+  if (message.startsWith("网络连接失败") || message.startsWith("请求超时")) return "请检查接口地址和网络。";
+  return "请检查服务商、密钥、模型和网络后重试。";
+}
+
 const TABS: TabItem[] = [
   { id: "all", label: "全部展开", icon: AllApplication },
   { id: "api", label: "API 与模型", icon: Api },
@@ -97,13 +117,15 @@ function Options() {
     performFontScaleAction,
     fontScaleSaveStatus,
   } = useFontScale();
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS, apiKey: "" });
   const [activeTab, setActiveTab] = useState<TabCategory>("all");
   const genUiFeature = useGenUiFeature((message) =>
     optionsLogger.error(message)
   );
 
   const [showApiKey, setShowApiKey] = useState(false);
+  const [showQuickSetup, setShowQuickSetup] = useState(false);
+  const apiRevision = useRef(0);
 
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "saved" | "error"
@@ -260,7 +282,9 @@ function Options() {
   const loadSettings = async () => {
     try {
       const s = await SettingsUtils.getSettings();
-      setSettings((prev) => ({ ...prev, ...s }));
+      const configured = SettingsUtils.isApiKeyConfigured(s.apiKey);
+      setSettings((prev) => ({ ...prev, ...s, apiKey: configured ? s.apiKey : "" }));
+      setShowQuickSetup(!configured && canApplyQuickPreset(s));
     } catch (error) {
       optionsLogger.error("加载设置失败:", error);
     }
@@ -575,21 +599,44 @@ function Options() {
     await handleImportBackupFile(file);
   };
 
-  const handleInputChange = (
-    field: keyof Settings,
-    value: string | number | boolean
-  ) => {
-    setSettings((prev) => ({ ...prev, [field]: value }));
-    pendingSettingsRef.current = { ...pendingSettingsRef.current, [field]: value };
+  const invalidateConnection = () => {
+    ++apiRevision.current;
+    if (testStatus !== "testing") {
+      setTestStatus("idle");
+      setTestMessage("");
+    }
+  };
+
+  const patchInputs = (patch: Partial<Settings>, immediate = false) => {
+    if ("apiKey" in patch || "baseUrl" in patch || "model" in patch) invalidateConnection();
+    setSettings((prev) => ({ ...prev, ...patch }));
+    pendingSettingsRef.current = { ...pendingSettingsRef.current, ...patch };
     // Invalidate completion messages from older writes while text is pending.
     ++saveRevisionRef.current;
     setSaveStatus("saving");
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-    if (typeof value === "boolean") {
+    if (immediate) {
       void flushAutoSave();
     } else {
       autoSaveTimerRef.current = setTimeout(() => void flushAutoSave(), 400);
     }
+  };
+
+  const configuredKey = SettingsUtils.isApiKeyConfigured(settings.apiKey);
+  const compatiblePreset = canApplyQuickPreset(settings);
+  const canTest = configuredKey && Boolean(getApiOrigin(settings.baseUrl) && settings.model.trim());
+
+  const handleInputChange = (field: keyof Settings, value: string | number | boolean) => {
+    if (field === "baseUrl") {
+      if (configuredKey && getApiOrigin(settings.baseUrl) !== getApiOrigin(value)) return;
+      patchInputs({ baseUrl: String(value), ...(configuredKey ? {} : { apiKey: "" }) });
+      return;
+    }
+    if (field === "apiKey") {
+      patchInputs({ apiKey: String(value), baseUrl: settings.baseUrl, model: settings.model });
+      return;
+    }
+    patchInputs({ [field]: value }, typeof value === "boolean");
   };
 
   const openShortcutSettings = () => {
@@ -598,49 +645,46 @@ function Options() {
 
   // 测试API密钥连接并自动持久化
   const testApiKey = async () => {
-    if (testStatus === "testing") return; // 防止重复提交
-
+    if (!canTest || testStatus === "testing") return;
+    const revision = apiRevision.current;
     setTestStatus("testing");
     setTestMessage("正在测试API连接...");
 
+    const report = (status: "success" | "error", message: string) => {
+      if (!mountedRef.current) return;
+      const sameConfiguration = apiRevision.current === revision;
+      setTestStatus(sameConfiguration ? status : "idle");
+      setTestMessage(sameConfiguration ? message : "");
+    };
+
     try {
-      // 发送测试请求到background script
       const response = await browser.runtime.sendMessage({
         action: "testApiConnection",
-        apiKey: settings.apiKey,
-        baseUrl:
-          settings.baseUrl || "https://api.deepseek.com/v1/chat/completions",
-        model: settings.model || "deepseek-flash",
+        apiKey: settings.apiKey.trim(),
+        baseUrl: settings.baseUrl.trim(),
+        model: settings.model.trim(),
       });
-
-      if (response.success) {
-        setTestStatus("success");
-        // 测试成功后自动持久化当前设置
-        const saved = await handleSave(false);
-        if (saved) {
-          setTestMessage("✅ API连接测试成功，设置已自动保存！");
-        } else {
-          setTestMessage("✅ API连接测试成功！");
-        }
-      } else {
-        setTestStatus("error");
-        setTestMessage(`❌ 连接失败: ${response.error || "未知错误"}`);
+      if (!response?.success) {
+        report("error", `❌ 连接失败：${connectionErrorHint(response?.error)}`);
+        return;
       }
-    } catch (error: any) {
-      setTestStatus("error");
-      setTestMessage(`❌ 测试失败: ${error.message || "未知错误"}`);
+      if (!mountedRef.current || apiRevision.current !== revision) {
+        report("success", "");
+        return;
+      }
+      const saved = await flushAutoSave();
+      report(saved ? "success" : "error", saved
+        ? "✅ API连接测试成功，设置已自动保存！接口有响应，试译可进一步确认模型可用。"
+        : "连接测试成功，但设置未保存。请重试连接。");
+    } catch {
+      report("error", "❌ 测试失败，请检查扩展或网络后重试。");
     }
-
-    // 3.5秒后自动重置状态
-    setTimeout(() => {
-      setTestStatus("idle");
-      setTestMessage("");
-    }, 3500);
   };
 
   const handleReset = () => {
     if (confirm("确定要重置所有设置为默认值吗？")) {
-      setSettings(DEFAULT_SETTINGS);
+      invalidateConnection();
+      setSettings({ ...DEFAULT_SETTINGS, apiKey: "" });
       pendingSettingsRef.current = { ...DEFAULT_SETTINGS };
       void flushAutoSave();
       performFontScaleAction("reset");
@@ -794,11 +838,44 @@ function Options() {
                 </p>
               </div>
 
+              {showQuickSetup && (
+                <section className="quick-setup" aria-label="第一次使用">
+                  <h3>第一次使用</h3>
+                  <p>① 选服务商，填好地址和模型。② 粘贴该服务商的密钥并测试连接。③ 到示例网页试一次划词。</p>
+                  <div className="chip-container">
+                    {QUICK_SETUP_APIS.map((api) => {
+                      const active = settings.baseUrl === api.url && settings.model === api.defaultModel;
+                      return (
+                        <button
+                          key={api.name}
+                          className={`api-hint chip ${active ? "active" : ""}`}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={configuredKey || !compatiblePreset}
+                          onClick={() => {
+                            if (configuredKey || !compatiblePreset || !api.defaultModel) return;
+                            patchInputs({ baseUrl: api.url, model: api.defaultModel, apiKey: "" });
+                            document.getElementById("apiKey")?.focus();
+                          }}
+                        >{api.name === "月之暗面" ? "Kimi" : api.name}</button>
+                      );
+                    })}
+                  </div>
+                  {configuredKey && <p>要换快速设置的服务商，请先清空已填的密钥。</p>}
+                  {!compatiblePreset && <p>已修改地址或模型，请在下方继续手动配置。</p>}
+                  {QUICK_SETUP_APIS.filter((api) => api.url === settings.baseUrl && api.platformUrl).map((api) => (
+                    <a key={api.name} href={api.platformUrl} target="_blank" rel="noreferrer">
+                      到 {api.name === "月之暗面" ? "Kimi" : api.name} 官网获取密钥 ↗
+                    </a>
+                  ))}
+                </section>
+              )}
+
               <div className="setting-item">
                 <div className="api-key-header-row">
                   <label htmlFor="apiKey">API Key *</label>
                   <div className="api-key-status-group">
-                    {settings.apiKey.trim() ? (
+                    {configuredKey ? (
                       <span className="api-key-badge configured">
                         <Check theme="outline" size="12" />
                         已配置
@@ -846,7 +923,7 @@ function Options() {
                   <button
                     className="test-api-btn"
                     onClick={testApiKey}
-                    disabled={!settings.apiKey.trim() || testStatus === "testing"}
+                    disabled={!canTest || testStatus === "testing"}
                   >
                     {testStatus === "testing" ? "测试中..." : "测试连接"}
                   </button>
@@ -869,7 +946,13 @@ function Options() {
                   </div>
                 </div>
                 {testStatus !== "idle" && (
-                  <div className={`test-status ${testStatus}`}>{testMessage}</div>
+                  <div className={`test-status ${testStatus}`} aria-live="polite">{testMessage}</div>
+                )}
+                {showQuickSetup && testStatus === "success" && (
+                  <p className="setting-hint">
+                    <a href={QUICK_SETUP_SAMPLE} target="_blank" rel="noreferrer">打开示例网页 ↗</a>
+                    ，选中「Chrome Extension Manifest V3」，点「浮窗翻译」或用右键菜单「人话翻译」。
+                  </p>
                 )}
               </div>
 
@@ -880,8 +963,13 @@ function Options() {
                   id="baseUrl"
                   value={settings.baseUrl}
                   onChange={(e) => handleInputChange("baseUrl", e.target.value)}
+                  readOnly={configuredKey}
+                  aria-describedby={configuredKey ? "api-address-locked-note" : undefined}
                   placeholder="https://api.deepseek.com/v1/chat/completions"
                 />
+                {configuredKey && (
+                  <p id="api-address-locked-note" className="setting-hint">更换 API 地址或服务商前，请先清空上方密钥，再填入新服务商的密钥。</p>
+                )}
                 <div className="setting-hint">
                   <span className="hint-label">支持的 API 服务 (点击快速填入):</span>
                   <div className="chip-container">
@@ -892,23 +980,26 @@ function Options() {
                           !API_HINTS.some(
                             (h) => h.url && h.url.trim() === settings.baseUrl.trim()
                           );
+                      const originLocked = configuredKey &&
+                        (!api.url || getApiOrigin(api.url) !== getApiOrigin(settings.baseUrl));
                       return (
                         <button
                           type="button"
                           key={api.name}
                           className={`api-hint chip ${isSelected ? "active" : ""}`}
+                          disabled={originLocked}
                           onClick={() => {
+                            if (originLocked) return;
                             if (api.url) {
-                              handleInputChange("baseUrl", api.url);
-                              if (
-                                api.defaultModel &&
-                                (!settings.model ||
-                                  API_HINTS.some(
-                                    (h) => h.defaultModel === settings.model
-                                  ))
-                              ) {
-                                handleInputChange("model", api.defaultModel);
-                              }
+                              const recommendedModel = api.defaultModel && (!settings.model ||
+                                API_HINTS.some((hint) => hint.defaultModel === settings.model))
+                                ? api.defaultModel
+                                : settings.model;
+                              patchInputs({
+                                baseUrl: api.url,
+                                model: recommendedModel,
+                                ...(configuredKey ? {} : { apiKey: "" }),
+                              });
                             } else {
                               const input = document.getElementById("baseUrl");
                               input?.focus();

@@ -3,7 +3,7 @@ import {
   type SelectionContext,
 } from "@/entrypoints/shared/selectionContext";
 
-const CONTEXT_BLOCK_SELECTOR = "p,li,blockquote,pre,td,th";
+export const CONTEXT_BLOCK_SELECTOR = "p,li,blockquote,pre,td,th";
 const NOISE_SELECTOR =
   "script,style,noscript,template,input,textarea,select,[contenteditable='true'],[contenteditable=''],[contenteditable='plaintext-only']," +
   "[aria-hidden='true'],[hidden],[inert],[data-translator-element]";
@@ -17,7 +17,7 @@ function toElement(node: Node | null): Element | null {
     : node.parentElement;
 }
 
-function isUnsafeOrHidden(element: Element, win: Window): boolean {
+export function isUnsafeOrHidden(element: Element, win: Window): boolean {
   if (element.closest(NOISE_SELECTOR)) return true;
   let current: Element | null = element;
   while (current) {
@@ -140,10 +140,21 @@ export function extractSelectionContext(
     }
 
     const paragraph = collectVisibleContextText(startBlock, win);
+    let wordOffset: number | undefined;
+    if (paragraph && paragraph.length <= 2000 && typeof doc.createRange === "function") {
+      const prefix = doc.createRange();
+      prefix.selectNodeContents(startBlock);
+      prefix.setEnd(range.startContainer, range.startOffset);
+      const raw = prefix.toString() + (range.toString().match(/^\s*/u)?.[0] ?? "");
+      const normalizedPrefix = raw.replace(/\s+/gu, " ").trimStart();
+      const word = selectedText.replace(/\s+/gu, " ");
+      if (paragraph.startsWith(normalizedPrefix + word)) wordOffset = normalizedPrefix.length;
+    }
     return normalizeSelectionContext(
       {
         selectedText,
         paragraph,
+        ...(wordOffset !== undefined ? { wordOffset } : {}),
         source: { title: doc.title, url: win.location?.href },
       },
       selectedText

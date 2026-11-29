@@ -1,3 +1,8 @@
+import { ReuseWebWord, SavedWebWordCard } from "./components/WebWordCards";
+import { wordAnchorFromSelection } from "../shared/webWordMarks";
+import { ProgressDraft } from "./components/ProgressDraft";
+import ContextualJargonPicker from "./components/ContextualJargonPicker";
+import { formatJargonReferences, type JargonReference } from "@/entrypoints/shared/contextualJargon";
 import { StoredImage } from "./components/StoredImage";
 import { getSidePanelTabId, sidepanelPendingKey } from "../shared/sidepanelUtils";
 import { tabStateKey } from "./tabStateStorage";
@@ -319,6 +324,7 @@ export default function SidePanelApp() {
   );
   const [jargonSaveTarget, setJargonSaveTarget] = useState<{
     messageId: string;
+    anchor?: ReturnType<typeof wordAnchorFromSelection>;
     draft: JargonSaveDraft;
   } | null>(null);
   // 全局 Toast 提示
@@ -2200,6 +2206,7 @@ export default function SidePanelApp() {
       payloadOverride?: ChatPayloadMessage[];
       prismMode?: boolean;
       bypassJargonVault?: boolean;
+      jargonReferences?: JargonReference[];
     } = {}
   ): boolean => {
     if (manualDispatchRef.current && !options.allowDuringManualDispatch) {
@@ -2229,9 +2236,12 @@ export default function SidePanelApp() {
       : prepareRegularRequest(userMessagePreview, currentSession.id);
     if (
       !prepared ||
-      !validateRequestBudget(prepared.payload, {
-        prismMode: options.prismMode,
-      })
+      !validateRequestBudget(
+        options.jargonReferences?.length
+          ? [...prepared.payload, { role: "user", content: formatJargonReferences(options.jargonReferences) }]
+          : prepared.payload,
+        { prismMode: options.prismMode },
+      )
     ) {
       return false;
     }
@@ -2308,6 +2318,7 @@ export default function SidePanelApp() {
         ...automaticGenUiParams(currentRequestId, assistantMessageId, updatedSession.messages.slice(0, -1), prepared.payload,
           !options.groundedGoalMeta && !options.conversationRecapMeta && !(options.prismMode ?? requestSettingsRef.current.prismMode)),
         ...(options.bypassJargonVault ? { bypassJargonVault: true } : {}),
+        ...(options.jargonReferences?.length ? { jargonReferences: options.jargonReferences } : {}),
       }).then((response) => {
         if (response?.success === false) {
           markAssistantMessageAsError(currentSession.id, assistantMessageId,
@@ -3342,7 +3353,11 @@ export default function SidePanelApp() {
   ) => {
     if (!message.content) return;
     const draft = createJargonDraftFromMessage(message, session);
+    const index = session?.messages.findIndex(candidate => candidate.id === message.id) ?? -1;
+    const source = index > 0 ? session?.messages[index - 1] : undefined;
+    const anchor = wordAnchorFromSelection(message.selectionContext || (source?.role === "user" ? source.selectionContext : undefined));
     setJargonSaveTarget({
+      anchor,
       messageId: message.id,
       draft: {
         ...draft,
@@ -3354,7 +3369,18 @@ export default function SidePanelApp() {
   const handleSaveJargonDraft = async (item: JargonInput) => {
     if (!jargonSaveTarget) return;
     try {
-      const saved = await saveJargonItem({ ...item, isStarred: true });
+      let marked = false;
+      let saved;
+      if (jargonSaveTarget.anchor && boundTabId !== undefined) {
+        const reply = await browser.runtime.sendMessage({
+          action: MESSAGE_TYPES.SAVE_JARGON_ITEM, item: { ...item, isStarred: true }, anchor: jargonSaveTarget.anchor,
+        });
+        if (!reply?.success || !reply.item) throw new Error(reply?.error || "保存生词本失败");
+        saved = reply.item;
+        marked = Boolean(reply.marked);
+      } else {
+        saved = await saveJargonItem({ ...item, isStarred: true }, { preserveExisting: true });
+      }
 
       setSavedVaultMessageIds((prev) => {
         const next = new Set(prev);
@@ -3362,7 +3388,7 @@ export default function SidePanelApp() {
         return next;
       });
       setJargonSaveTarget(null);
-      showToast(`⭐ 已将 "${saved.term}" 存入黑话生词本！`);
+      showToast(marked ? `已保存「${saved.term}」并标注原文` : `已保存「${saved.term}」到生词本`);
     } catch (err) {
       logger.error("存入生词本失败:", err);
       throw err;
@@ -3780,6 +3806,8 @@ export default function SidePanelApp() {
           <span>{toastMessage}</span>
         </div>
       )}
+
+      <SavedWebWordCard tabId={boundTabId} />
 
       {jargonSaveTarget && (
         <JargonSaveDialog
@@ -4682,6 +4710,12 @@ export default function SidePanelApp() {
               </>
             )}
 
+            <ProgressDraft key={activeSessionId} getSource={() => {
+              const input = inputRef.current;
+              return input?.value.slice(input.selectionStart, input.selectionEnd).trim()
+                || inputText.trim() || activeQuotedText || pendingSelectionContext?.selectedText || "";
+            }} />
+
             <ElementMarks disabled={isStreaming || currentSessionQueue.length > 0} onSend={items => {
               if (isStreaming || currentSessionQueue.length > 0) return false;
               return executeSendMessage(elementSnapshotText(items), items.map(item => ({data:item.image,mimeType:"image/png"})), undefined, {elementSnapshots:items, bypassJargonVault:true, prismMode:false});
@@ -4694,12 +4728,36 @@ export default function SidePanelApp() {
               />
             )}
 
+            {pendingSelectionContext && boundTabId !== undefined && <ReuseWebWord
+              key={JSON.stringify(pendingSelectionContext)} context={pendingSelectionContext} />}
+
             {pendingSelectionContext && (
               <SelectionContextDetails
                 context={pendingSelectionContext}
                 onClear={() => setPendingSelectionContext(undefined)}
               />
             )}
+
+            {!isStreaming && !isExtractingPage && !isManualDispatching &&
+              webReadingProgressHydrated && currentSessionQueue.length === 0 && activeSession &&
+              inputText.trim() && (
+                <ContextualJargonPicker
+                  key={JSON.stringify([activeSession.id, inputText, pendingSelectionContext])}
+                  text={`${pendingSelectionContext?.paragraph ?? ""}\n${inputText}`}
+                  url={pendingSelectionContext?.source?.url}
+                  onSend={(jargonReferences) => {
+                    if (!executeSendMessage(inputText.trim(), images, pendingSelectionContext, {
+                      jargonReferences,
+                    })) return false;
+                    setInputText("");
+                    setActiveQuotedText(null);
+                    setImages([]);
+                    setPendingSelectionContext(undefined);
+                    composerDraftsRef.current.delete(activeSession.id);
+                    return true;
+                  }}
+                />
+              )}
 
             {images && images.length > 0 && (
               <div className="input-images-preview">

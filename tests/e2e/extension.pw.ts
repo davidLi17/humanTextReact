@@ -158,7 +158,9 @@ async function startFixtureServer(): Promise<LocalFixtureServer> {
       const groundedSegmentIndex = Number(
         serialized.match(/【原文第 (\d+) 段｜/)?.[1] || 1
       );
-      const content = serialized.includes("【对话主线回顾任务 v1】")
+      const content = body.messages?.[0]?.content?.includes("把用户明确提供的项目进度素材")
+        ? "周五可演示 A，B 的联调安排待确认。"
+        : serialized.includes("【对话主线回顾任务 v1】")
         ? [
             "## 当前目标",
             "让本周交付按时完成。",
@@ -414,6 +416,52 @@ async function createVisibleRangeSelection(page: import("@playwright/test").Page
   });
   await expect(page.locator(".translator-action-bar")).toBeVisible();
 }
+
+test("首次设置测试成功后可从示例网页完成划词解释", async ({ harness }) => {
+  const options = await harness.context.newPage();
+  await options.goto(`chrome-extension://${harness.extensionId}/options.html`);
+  await options.evaluate(async () => {
+    const chromeApi = (globalThis as any).chrome;
+    await chromeApi.storage.local.clear();
+    await chromeApi.storage.sync.clear();
+  });
+  await options.reload();
+
+  const quickSetup = options.getByRole("region", { name: "第一次使用" });
+  await expect(quickSetup).toBeVisible();
+  const connect = options.getByRole("button", { name: "测试连接" });
+  await expect(connect).toBeDisabled();
+  await quickSetup.getByRole("button", { name: "Kimi" }).click();
+  await expect(options.getByLabel("API 地址")).toHaveValue("https://api.moonshot.cn/v1/chat/completions");
+  await expect(options.getByLabel("模型 ID")).toHaveValue("kimi-k2.6");
+
+  // Use a real browser and extension, but only a local model fixture.
+  await options.getByLabel("API 地址").fill(`${harness.server.baseUrl}/v1/chat/completions`);
+  await options.getByLabel("API Key *").fill("fixture-onboarding-key");
+  await connect.click();
+  const sample = options.getByRole("link", { name: /打开示例网页/ });
+  await expect(sample).toBeVisible();
+  const sampleUrl = await sample.getAttribute("href");
+  expect(sampleUrl?.startsWith("https://github.com/davidLi17/humanTextReact/")).toBe(true);
+  await harness.context.route(sampleUrl!, (route) =>
+    route.fulfill({ contentType: "text/html; charset=utf-8", body: `
+      <p id="selection">人话翻译器是一个基于 WXT、React 和
+      <span id="selection-text">Chrome Extension Manifest V3</span> 开发的浏览器扩展。</p>
+    ` }),
+  );
+  const [article] = await Promise.all([harness.context.waitForEvent("page"), sample.click()]);
+  await createVisibleRangeSelection(article);
+  await article.getByRole("button", { name: "浮窗翻译" }).click();
+  await expect(article.locator(".translator-translated-text")).toContainText("本地浮窗翻译结果");
+  await expect.poll(() => harness.server.modelRequests.length).toBe(2);
+  expect(harness.server.modelRequests.map((request) => request.authorization)).toEqual([
+    "Bearer fixture-onboarding-key",
+    "Bearer fixture-onboarding-key",
+  ]);
+  expect(harness.server.modelRequests[0].body.messages.at(-1).content).toBe("test");
+  expect(JSON.stringify(harness.server.modelRequests[1].body.messages)).toContain("Chrome Extension Manifest V3");
+  expect(harness.unexpectedExternalRequests).toEqual([]);
+});
 
 test("设置段落说明可悬停、键盘阅读，窄屏和暗色主题保持可见", async ({ harness }) => {
   const page = await harness.context.newPage();
@@ -675,6 +723,11 @@ test("按目标提取只用冻结选段，依据可核对且刷新后恢复", as
   expect(request.body.messages[1].content).toContain("末段唯一标记");
   expect(request.body.messages[1].content).not.toContain("第 1 段阶段三长文正文");
 
+  // The visible citation can precede the final persisted stream status.
+  await expect.poll(async () => {
+    const sessions = await readSessions(sidepanel);
+    return sessions[0]?.messages.at(-1)?.status;
+  }).toBe("completed");
   const stored = await readSessions(sidepanel);
   const groundedUser = stored[0].messages.find((message: any) => message.groundedGoalMeta);
   expect(groundedUser).toMatchObject({
@@ -929,7 +982,7 @@ test("浮窗收藏可编辑直白释义并保存真实选区来源", async ({ ha
   });
   await editor.getByTitle("保存到生词本").click();
   await expect(article.getByRole("button", { name: "存入生词本" })).toHaveText(
-    "已收藏 ✓"
+    "已收藏并标注 ✓"
   );
 
   await expect
@@ -943,6 +996,29 @@ test("浮窗收藏可编辑直白释义并保存真实选区来源", async ({ ha
       sourceContext: CONTEXTUAL_PARAGRAPH,
       sourceUrl: article.url(),
     });
+  await expect.poll(async () => (await getLocalStorageValue<any[]>(harness, "local_web_word_marks_v2"))?.length).toBe(1);
+  await article.reload();
+  await expect.poll(() => article.evaluate(() => CSS.highlights.get("humantext-saved-word")?.size ?? 0)).toBe(1);
+  const control = await harness.context.newPage();
+  await control.goto(`chrome-extension://${harness.extensionId}/options.html`);
+  const tabId = await control.evaluate(async (url) =>
+    (await (globalThis as any).chrome.tabs.query({})).find((tab: {url?: string}) => tab.url === url)?.id,
+    article.url());
+  expect(tabId).toBeDefined();
+  await article.bringToFront();
+  await article.locator("#selection-text").click();
+  await expect.poll(() => control.evaluate(async (id) =>
+    (await (globalThis as any).chrome.storage.session.get(`webWordMark:${id}`))[`webWordMark:${id}`]?.id,
+    tabId)).toBeTruthy();
+  // Load the same tab-owned sidebar document in a test tab so Playwright can inspect it.
+  const panel = await harness.context.newPage();
+  await panel.goto(`chrome-extension://${harness.extensionId}/sidepanel.html?tabId=${tabId}`);
+  await expect(panel.getByRole("region", {name: "已保存的解释"})).toContainText("先统一合作细节，再持续推动增长。");
+  expect(harness.server.modelRequests).toHaveLength(1);
+  await panel.getByRole("button", {name:"移除这处标注"}).click();
+  await expect(panel.getByRole("region", {name: "已保存的解释"})).toHaveCount(0);
+  await expect.poll(() => article.evaluate(() => CSS.highlights.get("humantext-saved-word")?.size ?? 0)).toBe(0);
+  expect(await getLocalStorageValue<any[]>(harness, "jargon_vault_items")).toHaveLength(1);
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 
@@ -1706,4 +1782,100 @@ test('large screenshot history persists and sends original images beyond Chrome 
   expect(harness.server.modelRequests[1].body.messages.flatMap((m:any)=>Array.isArray(m.content)?m.content:[]).filter((i:any)=>i.type==='image_url')).toHaveLength(12);
   await testInfo.attach('real-capacity.json',{body:JSON.stringify({...capacity,apiImageCount:sent.length,decodedBytesEach:5*1024*1024}),contentType:'application/json'});
   await panel.screenshot({path:testInfo.outputPath('large-history-restored.png')});
+});
+
+test("进度同步只发送显式素材，生成预览后不改变原侧栏草稿", async ({ harness }) => {
+  const sidepanel = await harness.context.newPage();
+  await sidepanel.goto(`chrome-extension://${harness.extensionId}/sidepanel.html`);
+  const composer = sidepanel.locator(".chat-textarea");
+  const source = "周五可演示 A，B 的联调还没有确认";
+  const remainder = "原草稿的其他信息不发送";
+  await expect(composer).toBeEnabled();
+  await composer.fill(`${source}\n${remainder}`);
+  await composer.evaluate((node, end) => (node as HTMLTextAreaElement).setSelectionRange(0, end), source.length);
+  await sidepanel.getByRole("button", { name: "进度同步", exact: true }).click();
+  await expect(sidepanel.getByLabel("进度素材")).toHaveValue(source);
+  expect(harness.server.modelRequests).toHaveLength(0);
+  await sidepanel.getByRole("button", { name: "生成可发版", exact: true }).click();
+  await expect(sidepanel.getByLabel("进度消息预览")).toHaveValue("周五可演示 A，B 的联调安排待确认。");
+  await expect(sidepanel.getByRole("button", { name: "复制进度消息" })).toBeEnabled();
+  expect(harness.server.modelRequests).toHaveLength(1);
+  const { body } = harness.server.modelRequests[0];
+  expect(body.messages.map((message: {role: string}) => message.role)).toEqual(["system", "user"]);
+  expect(body.messages[1].content).toBe(source);
+  expect(body.tools).toBeUndefined();
+  await expect(composer).toHaveValue(`${source}\n${remainder}`);
+  await sidepanel.getByRole("button", { name: "关闭进度同步" }).click();
+  await expect(sidepanel.getByLabel("进度消息预览")).toHaveCount(0);
+});
+
+test("生词本：侧栏只发送本轮主动勾选的词条", async ({ harness }) => {
+  const sidepanel = await harness.context.newPage();
+  await sidepanel.goto(`chrome-extension://${harness.extensionId}/sidepanel.html`);
+  await sidepanel.evaluate(async () => {
+    await (globalThis as any).chrome.storage.local.set({
+      jargon_vault_items: [
+        { id: "gmv", term: "GMV", explanation: "选择后模型可见的释义", aliases: ["成交额"] },
+        { id: "roi", term: "ROI", explanation: "不要发送的释义" },
+      ],
+    });
+  });
+  const input = sidepanel.locator(".chat-textarea");
+  await expect(input).toBeEnabled();
+  await input.fill("解释这个报告中的 gmv 和 ROI");
+  const picker = sidepanel.locator(".contextual-jargon-picker");
+  await picker.getByText("找到 2 条生词本释义").click();
+  await expect(picker.getByRole("button", { name: "带入选中释义并发送" })).toBeDisabled();
+  await input.press("Enter");
+  await expect.poll(() => harness.server.modelRequests.length).toBe(1);
+  const first = JSON.stringify(harness.server.modelRequests[0].body);
+  expect(first).not.toContain("选择后模型可见的释义");
+  expect(first).not.toContain("不要发送的释义");
+  await expect(sidepanel.getByText(VERNACULAR_EXPLANATION, { exact: false }).first()).toBeVisible();
+
+  await input.fill("再结合成交额和 ROI 讲一个例子");
+  await picker.getByText("找到 2 条生词本释义").click();
+  await picker.getByRole("checkbox", { name: /GMV/ }).check();
+  await picker.getByRole("button", { name: "带入选中释义并发送" }).click();
+  await expect.poll(() => harness.server.modelRequests.length).toBe(2);
+  const second = JSON.stringify(harness.server.modelRequests[1].body);
+  expect(second).toContain("选择后模型可见的释义");
+  expect(second).not.toContain("不要发送的释义");
+  const sessions = await getLocalStorageValue(harness, "sidepanel_chat_sessions");
+  expect(JSON.stringify(sessions)).toContain("再结合成交额和 ROI");
+  expect(JSON.stringify(sessions)).not.toContain("选择后模型可见的释义");
+  expect(harness.unexpectedExternalRequests).toEqual([]);
+});
+
+test("生词本：网页浮窗不暴露本地释义，脚本模拟点击不会转接", async ({ harness }) => {
+  const settings = await harness.context.newPage();
+  await settings.goto(`chrome-extension://${harness.extensionId}/options.html`);
+  await settings.evaluate(async (term) => {
+    await (globalThis as any).chrome.storage.local.set({
+      jargon_vault_items: [{ id: "private-entry", term, explanation: "仅扩展侧栏可见的本地释义" }],
+    });
+  }, SELECTED_TEXT);
+  await settings.close();
+
+  const article = await harness.context.newPage();
+  await article.goto(`${harness.server.baseUrl}/article`);
+  await createVisibleRangeSelection(article);
+  await article.getByRole("button", { name: "浮窗翻译" }).click();
+  const button = article.getByRole("button", { name: "在侧栏查生词本" });
+  await expect(button).toBeVisible();
+  expect(await article.locator("body").textContent()).not.toContain("仅扩展侧栏可见的本地释义");
+  expect(await article.locator("body").innerHTML()).not.toContain("private-entry");
+  await expect.poll(() => harness.server.modelRequests.length).toBe(1);
+  expect(JSON.stringify(harness.server.modelRequests[0].body)).not.toContain("仅扩展侧栏可见的本地释义");
+
+  await button.evaluate((node: HTMLButtonElement) => node.click());
+  await expect(button).toBeVisible();
+  const extensionPage = await harness.context.newPage();
+  await extensionPage.goto(`chrome-extension://${harness.extensionId}/options.html`);
+  const pendingKeys = await extensionPage.evaluate(async () => Object.keys(
+    await (globalThis as any).chrome.storage.local.get(null)
+  ).filter((key) => key.startsWith("pendingSidepanel")));
+  expect(pendingKeys).toEqual([]);
+  expect(harness.server.modelRequests).toHaveLength(1);
+  expect(harness.unexpectedExternalRequests).toEqual([]);
 });

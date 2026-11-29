@@ -1,3 +1,5 @@
+import { wordAnchorFromSelection, wordPage } from "../shared/webWordMarks";
+import { extractSelectionContext } from "./selectionContextExtractor";
 import { sidepanelPendingKey } from "../shared/sidepanelUtils";
 // 导入必要的类型和模块
 import {
@@ -143,6 +145,8 @@ export class PopupManager {
   }
 
   // 显示弹窗方法，接收用户选中的文本
+  private wordAnchor?: ReturnType<typeof wordAnchorFromSelection>;
+
   public showPopup(
     selection: string,
     requestId: string,
@@ -188,6 +192,7 @@ export class PopupManager {
       ? {
           selectedText: normalizedContext.selectedText,
           paragraph: normalizedContext.paragraph,
+          ...(normalizedContext.wordOffset !== undefined ? { wordOffset: normalizedContext.wordOffset } : {}),
           ...(normalizedContext.source
             ? { source: { ...normalizedContext.source } }
             : {}),
@@ -205,6 +210,7 @@ export class PopupManager {
     this.lastSelectionText = selection;
     this.lastSelectionContext = immutableSelectionContext;
     this.immutableSelectionContext = immutableSelectionContext;
+    this.wordAnchor = wordAnchorFromSelection(immutableSelectionContext ?? extractSelectionContext(document, window, selection));
     this.immutableFallbackSourceUrl = fallbackSourceUrl;
     this.deferredStartInProgress = false;
 
@@ -457,6 +463,9 @@ export class PopupManager {
             <button type="button" class="translator-text-only-btn">仅解释选中文字</button>
           </div>
         </div>
+        <div class="translator-context-actions translator-jargon-sidepanel-action" style="display: none;">
+          <button type="button" class="translator-sidepanel-jargon-btn" data-no-drag="true">在侧栏查生词本</button>
+        </div>
         <div class="translator-section translator-section-reasoning" style="display: none;">
           <div class="translator-label">思维链</div>
           <div class="translator-reasoning-text"></div>
@@ -519,6 +528,8 @@ export class PopupManager {
     if (originalText) originalText.textContent = selection;
 
     if (selectionContext) {
+      const jargonAction = popup.querySelector<HTMLElement>(".translator-jargon-sidepanel-action");
+      if (jargonAction) jargonAction.style.display = "";
       const preview = popup.querySelector(
         ".translator-context-preview"
       ) as HTMLElement | null;
@@ -576,7 +587,7 @@ export class PopupManager {
           };
           preview.addEventListener("click", toggleContextPreview);
           preview.addEventListener("keydown", (event) => {
-            if (event.key === "Enter" || event.key === " ") {
+            if ((event.key === "Enter" || event.key === " ") && event.target === preview) {
               event.preventDefault();
               toggleContextPreview(event);
             }
@@ -707,65 +718,63 @@ export class PopupManager {
       ?.addEventListener("click", () => void this.startDeferredTranslation(false));
 
     // 侧边栏追问按钮点击事件
-    popup
-      .querySelector(".translator-sidepanel-btn")
-      ?.addEventListener("click", async () => {
-        const sourcePopup = this.currentPopup;
-        const sourceRequestId = this.currentRequestId;
-        const originalText =
-          popup.querySelector(".translator-text")?.textContent;
-        if (originalText) {
-          try {
-            const selectionContext = this.lastSelectionContext;
-            const envelopeId = sourceRequestId || createRequestId();
-            const ownerTabId = (await browser.runtime.sendMessage({ action: "sidepanelTabId" }))?.tabId;
-            const pendingKey = sidepanelPendingKey("pendingSidepanelText", ownerTabId);
-            const pendingValue = {
-              tabId: ownerTabId,
-              text: originalText,
-              selectionContext,
-              envelopeId,
-              timestamp: Date.now(),
-            };
-            await browser.storage.local.set({
-              [pendingKey]: pendingValue,
-            });
-            if (
-              this.currentPopup !== sourcePopup ||
-              this.currentRequestId !== sourceRequestId
-            ) {
-              const stored = (await browser.storage.local.get(
-                pendingKey
-              )) as {
-                [key: string]: { timestamp?: number };
-              };
-              if (
-                stored[pendingKey]?.timestamp ===
-                pendingValue.timestamp
-              ) {
-                await browser.storage.local.remove(pendingKey);
-              }
-              return;
+    const openSidepanelWithSelection = async (event: Event) => {
+      if (!event.isTrusted || this.currentPopup !== popup) return;
+      const sourcePopup = this.currentPopup;
+      const sourceRequestId = this.currentRequestId;
+      const originalText = this.lastSelectionText;
+      const isCurrent = () => this.currentPopup === sourcePopup && this.currentRequestId === sourceRequestId;
+      if (originalText) {
+        try {
+          const selectionContext = this.lastSelectionContext;
+          const envelopeId = sourceRequestId || createRequestId();
+          const ownerTabId = (await browser.runtime.sendMessage({ action: "sidepanelTabId" }))?.tabId;
+          if (!isCurrent()) return;
+          const pendingKey = sidepanelPendingKey("pendingSidepanelText", ownerTabId);
+          const pendingValue = {
+            tabId: ownerTabId,
+            text: originalText,
+            selectionContext,
+            envelopeId,
+            timestamp: Date.now(),
+          };
+          await browser.storage.local.set({
+            [pendingKey]: pendingValue,
+          });
+          const abandonIfStale = async (): Promise<boolean> => {
+            if (isCurrent()) return false;
+            const stored = await browser.storage.local.get(pendingKey);
+            if ((stored[pendingKey] as { envelopeId?: string } | undefined)?.envelopeId === envelopeId) {
+              await browser.storage.local.remove(pendingKey);
             }
-            await browser.runtime.sendMessage({
-              action: MESSAGE_TYPES.CLEANUP,
-              requestId: sourceRequestId,
-            });
-            await browser.runtime.sendMessage({
-              action: MESSAGE_TYPES.OPEN_SIDEPANEL,
-            });
-            await browser.runtime.sendMessage({
-              action: "sendToSidepanel",
-              text: originalText,
-              selectionContext,
-              envelopeId,
-            });
-            this.removeCurrentPopup();
-          } catch (error) {
-            logger.error("打开侧边栏失败:", error);
-          }
+            return true;
+          };
+          if (await abandonIfStale()) return;
+          await browser.runtime.sendMessage({
+            action: MESSAGE_TYPES.CLEANUP,
+            requestId: sourceRequestId,
+          });
+          if (await abandonIfStale()) return;
+          await browser.runtime.sendMessage({
+            action: MESSAGE_TYPES.OPEN_SIDEPANEL,
+          });
+          if (await abandonIfStale()) return;
+          await browser.runtime.sendMessage({
+            action: "sendToSidepanel",
+            text: originalText,
+            selectionContext,
+            envelopeId,
+          });
+          if (isCurrent()) this.removeCurrentPopup();
+        } catch (error) {
+          logger.error("打开侧边栏失败:", error);
         }
-      });
+      }
+    };
+    popup.querySelector(".translator-sidepanel-btn")
+      ?.addEventListener("click", openSidepanelWithSelection);
+    popup.querySelector(".translator-sidepanel-jargon-btn")
+      ?.addEventListener("click", openSidepanelWithSelection);
 
     // 收藏到生词本按钮点击事件：先打开可编辑草稿，保存动作由表单显式触发。
     popup
@@ -935,6 +944,7 @@ export class PopupManager {
     const sourcePopup = popup;
     const sourceRequestId = this.currentRequestId;
     const snapshotItem = { ...draft.item };
+    const snapshotAnchor = this.wordAnchor;
     popup.insertBefore(editor, content || null);
     if (content) content.style.display = "none";
     if (footer) footer.style.display = "none";
@@ -954,7 +964,7 @@ export class PopupManager {
     cancelButton.addEventListener("click", closeEditor);
     editor.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (this.jargonSaveInProgress) return;
+      if (!event.isTrusted || this.jargonSaveInProgress) return;
 
       const term = termInput.value.trim();
       const explanation = explanationInput.value.trim();
@@ -984,8 +994,9 @@ export class PopupManager {
         sourceUrl,
       };
       void browser.runtime
-        .sendMessage({ action: MESSAGE_TYPES.SAVE_JARGON_ITEM, item })
-        .then((response: { success?: boolean; error?: string } | undefined) => {
+        .sendMessage({ action: MESSAGE_TYPES.SAVE_JARGON_ITEM, item, preserveExisting: true,
+          anchor: snapshotAnchor?.page === wordPage(window.location.href) ? snapshotAnchor : undefined })
+        .then((response: { success?: boolean; error?: string; marked?: boolean } | undefined) => {
           if (response?.success !== true) {
             throw new Error(response?.error || "保存生词本失败");
           }
@@ -998,7 +1009,7 @@ export class PopupManager {
           }
           closeEditor();
           if (vaultButton) {
-            vaultButton.textContent = "已收藏 ✓";
+            vaultButton.textContent = response.marked ? "已收藏并标注 ✓" : "已收藏 ✓";
             vaultButton.disabled = true;
           }
         })
@@ -1360,7 +1371,10 @@ export class PopupManager {
       showStop: true,
       showRetry: false,
     });
-    if (!useContext) this.lastSelectionContext = undefined;
+    if (!useContext) {
+      this.lastSelectionContext = undefined;
+      popup.querySelector(".translator-jargon-sidepanel-action")?.remove();
+    }
 
     try {
       const settings = await SettingsUtils.getSettings();

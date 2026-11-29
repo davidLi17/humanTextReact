@@ -429,8 +429,11 @@ describe("restoreBackup 与备份往返（round-trip）", () => {
     target.stores.local[HISTORY_STORAGE_KEY] = [
       { original: "旧历史", translated: "会被覆盖", timestamp: 1 },
     ];
-    target.stores.local.settings = { apiKey: "sk-existing-key" };
-    target.stores.sync.settings = { apiKey: "sk-existing-key" };
+    target.stores.local.settings = {
+      apiKey: "sk-existing-key",
+      baseUrl: settingsFixture.baseUrl,
+    };
+    target.stores.sync.settings = { baseUrl: settingsFixture.baseUrl };
     target.stores.local.fontScalePercent = 90;
     target.stores.sync.fontScalePercent = 90;
     target.stores.local[WEB_READING_PROGRESS_STORAGE_KEY] = {

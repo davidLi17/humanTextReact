@@ -1,3 +1,4 @@
+import { normalizeJargonHostname } from "@/entrypoints/shared/contextualJargon";
 import {
   deleteJargonItem,
   downloadJargonJsonFile,
@@ -50,6 +51,8 @@ interface JargonFormData {
   isStarred: boolean;
   sourceContext: string;
   sourceUrl: string;
+  aliasesText: string;
+  domainScopeText: string;
 }
 
 const INITIAL_FORM: JargonFormData = {
@@ -61,6 +64,8 @@ const INITIAL_FORM: JargonFormData = {
   isStarred: false,
   sourceContext: "",
   sourceUrl: "",
+  aliasesText: "",
+  domainScopeText: "",
 };
 
 export default function JargonVaultPanel({
@@ -224,6 +229,8 @@ export default function JargonVaultPanel({
       isStarred: item.isStarred,
       sourceContext: item.sourceContext || "",
       sourceUrl: item.sourceUrl || "",
+      aliasesText: (item.aliases ?? []).join("，"),
+      domainScopeText: (item.domainScope ?? []).join("，"),
     });
     setFormError(null);
     setShowModal(true);
@@ -246,6 +253,12 @@ export default function JargonVaultPanel({
       .map((t) => t.trim().replace(/^#/, ""))
       .filter(Boolean);
 
+    const aliases = formData.aliasesText.split(/[,，]/).map((alias) => alias.trim()).filter(Boolean);
+    const domainScope = formData.domainScopeText.split(/[,，\s]+/).filter(Boolean);
+    if (domainScope.some((host) => !normalizeJargonHostname(host))) {
+      setFormError("请只填主机名，例如 docs.example.com，不要带协议或路径");
+      return;
+    }
     try {
       if (formData.id) {
         const updated = await updateJargonItem(formData.id, {
@@ -257,6 +270,8 @@ export default function JargonVaultPanel({
           isStarred: formData.isStarred,
           sourceContext: formData.sourceContext.trim() || undefined,
           sourceUrl: formData.sourceUrl.trim() || undefined,
+          aliases,
+          domainScope,
         });
         if (updated) {
           setItems((prev) =>
@@ -274,6 +289,8 @@ export default function JargonVaultPanel({
           isStarred: formData.isStarred,
           sourceContext: formData.sourceContext.trim() || undefined,
           sourceUrl: formData.sourceUrl.trim() || undefined,
+          aliases,
+          domainScope,
         });
         setItems((prev) => [saved, ...prev.filter((i) => i.id !== saved.id)]);
         showToast(`已添加 "${formData.term}" 到生词本`);
@@ -836,6 +853,16 @@ export default function JargonVaultPanel({
                 />
               </div>
 
+              <label className="form-row">
+                <span className="form-label">别名（逗号分隔）</span>
+                <input className="form-input" value={formData.aliasesText}
+                  onChange={(event) => setFormData((prev) => ({ ...prev, aliasesText: event.target.value }))} />
+              </label>
+              <label className="form-row">
+                <span className="form-label">仅在以下主机名推荐（留空不限，逗号分隔）</span>
+                <input className="form-input" placeholder="docs.example.com" value={formData.domainScopeText}
+                  onChange={(event) => setFormData((prev) => ({ ...prev, domainScopeText: event.target.value }))} />
+              </label>
               <div className="form-row checkbox-row">
                 <label className="checkbox-label">
                   <input

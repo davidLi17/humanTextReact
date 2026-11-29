@@ -29,7 +29,7 @@ function selectStoredValues(
   );
 }
 
-function createBrowserMock() {
+function createBrowserMock(connect = async (): Promise<{ success: boolean; error?: string }> => ({ success: true })) {
   const now = Date.now();
   const localStore: Record<string, unknown> = {
     apiKey: "sk-initial-key",
@@ -91,9 +91,7 @@ function createBrowserMock() {
       },
       async sendMessage(message: any) {
         sentMessages.push(structuredClone(message));
-        if (message.action === "testApiConnection") {
-          return { success: true };
-        }
+        if (message.action === "testApiConnection") return connect();
         if (message.action === "getDiagnosticLogs") {
           return { success: true, records: [], summary: { total: 0, errors: 0 } };
         }
@@ -302,7 +300,8 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
   });
 
   test("API Key 状态 Badge 与 Base URL Chips 激活态高亮", async () => {
-    const { browser } = createBrowserMock();
+    const mock = createBrowserMock();
+    const { browser } = mock;
     setTestGlobal("browser", browser);
     setTestGlobal("chrome", browser);
 
@@ -317,12 +316,27 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
     const deepseekChip = screen.getByRole("button", { name: /DeepSeek/ });
     expect(deepseekChip.className).toContain("active");
 
-    // 点击火山引擎切换 Base URL
-    const volcanoChip = screen.getByRole("button", { name: /火山引擎/ });
+    // A legacy provider preset and a manually typed address must not forward
+    // the old key. Clearing it enables both routes.
+    const volcanoChip = screen.getByRole("button", { name: /火山引擎/ }) as HTMLButtonElement;
+    const address = screen.getByLabelText("API 地址") as HTMLInputElement;
+    expect(volcanoChip.disabled).toBe(true);
+    expect(address.readOnly).toBe(true);
     fireEvent.click(volcanoChip);
+    fireEvent.change(address, { target: { value: "https://example.test/chat/completions" } });
+    expect(address.value).toBe("https://api.deepseek.com/v1/chat/completions");
 
+    fireEvent.change(screen.getByLabelText("API Key *"), { target: { value: "" } });
+    expect(volcanoChip.disabled).toBe(false);
+    expect(address.readOnly).toBe(false);
+    fireEvent.click(volcanoChip);
     expect(volcanoChip.className).toContain("active");
     expect(deepseekChip.className).not.toContain("active");
+    expect(address.value).toContain("volces.com");
+    expect((screen.getByRole("button", { name: "测试连接" }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect((mock.localStore.settings as any).apiKey).toBe(""));
+    expect((mock.localStore.settings as any).baseUrl).toContain("volces.com");
+    expect((mock.syncStore.settings as any).apiKey).toBeUndefined();
   });
 
   test("测试 API 连接成功后自动持久化保存设置", async () => {
@@ -349,6 +363,106 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
     const testMsg = sentMessages.find((m) => m.action === "testApiConnection");
     expect(testMsg).toBeTruthy();
     expect(testMsg.apiKey).toBe("sk-initial-key");
+  });
+
+  test("首次设置选择服务商、保存测试结果，并进入划词示例", async () => {
+    const mock = createBrowserMock();
+    delete mock.localStore.apiKey;
+    mock.localStore.settings = {};
+    mock.syncStore.settings = {};
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    render(<Options />);
+
+    await screen.findByRole("region", { name: "第一次使用" });
+    const connect = screen.getByRole("button", { name: "测试连接" }) as HTMLButtonElement;
+    expect(connect.disabled).toBe(true);
+    expect(screen.queryByRole("link", { name: /打开示例网页/ })).toBeNull();
+
+    const provider = screen.getByRole("button", { name: "Kimi" }) as HTMLButtonElement;
+    fireEvent.click(provider);
+    expect(provider.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByDisplayValue("https://api.moonshot.cn/v1/chat/completions")).toBeTruthy();
+    expect(screen.getByDisplayValue("kimi-k2.6")).toBeTruthy();
+    const key = screen.getByLabelText("API Key *") as HTMLInputElement;
+    expect(document.activeElement).toBe(key);
+    expect(key.type).toBe("password");
+    fireEvent.change(key, { target: { value: "test-only-kimi-key" } });
+    expect(provider.disabled).toBe(true);
+    fireEvent.click(connect);
+
+    const sample = await screen.findByRole("link", { name: /打开示例网页/ });
+    expect(sample.getAttribute("href")).toStartWith("https://github.com/davidLi17/humanTextReact/");
+    expect(mock.sentMessages.filter((entry) => entry.action === "testApiConnection")).toEqual([{
+      action: "testApiConnection",
+      apiKey: "test-only-kimi-key",
+      baseUrl: "https://api.moonshot.cn/v1/chat/completions",
+      model: "kimi-k2.6",
+    }]);
+    expect((mock.localStore.settings as any).apiKey).toBe("test-only-kimi-key");
+    expect(JSON.stringify(mock.syncWrites)).not.toContain("test-only-kimi-key");
+    fireEvent.change(screen.getByLabelText("模型 ID"), { target: { value: "custom-model" } });
+    expect(screen.queryByRole("link", { name: /打开示例网页/ })).toBeNull();
+  });
+
+  test("无本机密钥时仍保留同步来的自定义地址和模型", async () => {
+    const mock = createBrowserMock();
+    delete mock.localStore.apiKey;
+    mock.localStore.settings = {};
+    mock.syncStore.settings = { baseUrl: "https://example.test/chat/completions", model: "custom-model" };
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    render(<Options />);
+
+    await screen.findByDisplayValue("custom-model");
+    expect(screen.queryByRole("region", { name: "第一次使用" })).toBeNull();
+    expect(screen.getByDisplayValue("https://example.test/chat/completions")).toBeTruthy();
+    expect(mock.sentMessages.some((message) => message.action === "testApiConnection")).toBe(false);
+  });
+
+  test("不测试空地址，配置变化后忽略过期的连接结果", async () => {
+    let finishTest!: (value: { success: boolean }) => void;
+    const mock = createBrowserMock(() => new Promise((resolve) => { finishTest = resolve; }));
+    delete mock.localStore.apiKey;
+    mock.localStore.settings = {};
+    mock.syncStore.settings = {};
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    render(<Options />);
+
+    await screen.findByRole("region", { name: "第一次使用" });
+    const key = screen.getByLabelText("API Key *");
+    const url = screen.getByLabelText("API 地址");
+    fireEvent.change(url, { target: { value: "" } });
+    fireEvent.change(key, { target: { value: "test-only-key" } });
+    const connect = screen.getByRole("button", { name: "测试连接" }) as HTMLButtonElement;
+    expect(connect.disabled).toBe(true);
+    expect(mock.sentMessages.some((message) => message.action === "testApiConnection")).toBe(false);
+    fireEvent.change(key, { target: { value: "" } });
+    fireEvent.change(url, { target: { value: "https://api.deepseek.com/v1/chat/completions" } });
+    fireEvent.change(key, { target: { value: "test-only-key" } });
+    fireEvent.click(connect);
+    fireEvent.change(key, { target: { value: "new-only-test-key" } });
+    expect((screen.getByRole("button", { name: "测试中..." }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => finishTest({ success: true }));
+    expect(screen.queryByRole("link", { name: /打开示例网页/ })).toBeNull();
+    expect(screen.queryByText(/API连接测试成功/)).toBeNull();
+  });
+
+  test("连接失败只展示固定提示，不展示服务商返回的密钥", async () => {
+    const mock = createBrowserMock(async () => ({
+      success: false,
+      error: "API Key无效或已过期（服务商返回：Invalid token sk-initial-key）",
+    }));
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    render(<Options />);
+
+    await screen.findByDisplayValue("sk-initial-key");
+    fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
+    const error = await screen.findByText(/密钥无效或已过期/);
+    expect(error.textContent).not.toContain("Invalid token");
+    expect(error.textContent).not.toContain("sk-initial-key");
   });
 
   test("外观设置模块包含实时字号效果预览卡片", async () => {

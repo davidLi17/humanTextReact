@@ -1,3 +1,4 @@
+import { normalizeJargonHostname } from "./contextualJargon";
 import Fuse from "fuse.js";
 import { createLogger } from "./logger";
 import { createRequestId } from "./requestProtocol";
@@ -62,6 +63,17 @@ function cleanTags(value: unknown): string[] {
   );
 }
 
+function cleanAliases(value: unknown): string[] | undefined {
+  return value === undefined ? undefined : cleanTags(value).filter((alias) => alias.length <= 120).slice(0, 20);
+}
+
+function cleanDomainScope(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return ["!invalid"];
+  // Fail closed when an imported domain is malformed.
+  return [...new Set(value.map((host) => typeof host === "string" ? normalizeJargonHostname(host) ?? "!invalid" : "!invalid"))];
+}
+
 export function normalizeJargonCategory(value: unknown): JargonCategory {
   const category = cleanOptionalText(value);
   if (!category) return "通用";
@@ -95,6 +107,8 @@ export function normalizeJargonItem(
     id: cleanOptionalText(item.id) || createRequestId(),
     term,
     explanation,
+    aliases: cleanAliases(item.aliases),
+    domainScope: cleanDomainScope(item.domainScope),
     analogy: cleanOptionalText(item.analogy) || cleanOptionalText(item.metaphor),
     category: normalizeJargonCategory(item.category),
     tags: cleanTags(item.tags),
@@ -118,7 +132,7 @@ async function persistJargonList(items: JargonItem[]): Promise<void> {
   }
 }
 
-async function readJargonList(): Promise<JargonItem[]> {
+async function readJargonList(migrate = true): Promise<JargonItem[]> {
   const storage = getBrowserStorage();
   const rawItems = storage
     ? (await storage.get(JARGON_STORAGE_KEY))[JARGON_STORAGE_KEY]
@@ -129,10 +143,15 @@ async function readJargonList(): Promise<JargonItem[]> {
     .map((item) => normalizeJargonItem(item))
     .filter((item): item is JargonItem => Boolean(item));
 
-  if (JSON.stringify(rawItems) !== JSON.stringify(normalized)) {
+  if (migrate && JSON.stringify(rawItems) !== JSON.stringify(normalized)) {
     await persistJargonList(normalized);
   }
   return normalized;
+}
+
+/** A recommendation reads a snapshot without overwriting storage. */
+export async function readJargonRecommendationSource(): Promise<JargonItem[]> {
+  return readJargonList(false);
 }
 
 /** 读取时自动迁移旧版 starred/metaphor/职场暗语 数据。 */
@@ -167,7 +186,7 @@ export async function findExactJargonItem(
         );
       }),
     ]);
-    return items.find((item) => item.term === term);
+    return items.find((item) => item.term === term && !item.domainScope?.length);
   } finally {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
@@ -187,6 +206,8 @@ function normalizeInput(itemData: JargonInput): Omit<JargonItem, "id" | "created
   return {
     term,
     explanation,
+    aliases: cleanAliases(itemData.aliases),
+    domainScope: cleanDomainScope(itemData.domainScope),
     analogy:
       cleanOptionalText(itemData.analogy) || cleanOptionalText(itemData.metaphor),
     category: normalizeJargonCategory(itemData.category),
@@ -201,7 +222,9 @@ function normalizeInput(itemData: JargonInput): Omit<JargonItem, "id" | "created
 }
 
 /** 新增或按 ID/term 合并。持久化结果永远只包含规范字段。 */
-export async function saveJargonItem(itemData: JargonInput): Promise<JargonItem> {
+export async function saveJargonItem(
+  itemData: JargonInput, options: { preserveExisting?: boolean } = {},
+): Promise<JargonItem> {
   const currentList = await getJargonList();
   const normalized = normalizeInput(itemData);
   const now = Date.now();
@@ -214,10 +237,13 @@ export async function saveJargonItem(itemData: JargonInput): Promise<JargonItem>
   let savedItem: JargonItem;
   if (existingIndex >= 0) {
     const existing = currentList[existingIndex];
+    if (options.preserveExisting) return existing;
     savedItem = {
       ...existing,
       ...normalized,
       id: existing.id,
+      aliases: normalized.aliases ?? existing.aliases,
+      domainScope: normalized.domainScope ?? existing.domainScope,
       analogy: normalized.analogy ?? existing.analogy,
       sourceUrl: normalized.sourceUrl ?? existing.sourceUrl,
       sourceContext: normalized.sourceContext ?? existing.sourceContext,
@@ -518,6 +544,8 @@ export async function importJargonItems(
           ...items[index],
           ...normalized,
           id: items[index].id,
+          aliases: normalized.aliases ?? items[index].aliases,
+          domainScope: normalized.domainScope ?? items[index].domainScope,
           analogy: normalized.analogy ?? items[index].analogy,
           category:
             rawItem.category !== undefined

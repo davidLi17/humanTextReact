@@ -59,6 +59,14 @@ export const API_HINTS: ApiHint[] = [
   { name: "自定义地址", url: "" },
 ];
 
+// Reuse the existing endpoints and models; onboarding needs only two choices.
+export const QUICK_SETUP_APIS = API_HINTS.filter((api) =>
+  api.name === "DeepSeek" || api.name === "月之暗面"
+);
+
+export const QUICK_SETUP_SAMPLE =
+  "https://github.com/davidLi17/humanTextReact/tree/22a9a2bc87434b741071eb8dda8d9125d54a775d";
+
 export const API_PLACEHOLDERS = [
   "https://api.deepseek.com/v1/chat/completions",
   "https://open.bigmodel.cn/api/paas/v4/chat/completions",

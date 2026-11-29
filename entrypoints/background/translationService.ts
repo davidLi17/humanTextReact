@@ -1,3 +1,4 @@
+import { formatJargonReferences } from "@/entrypoints/shared/contextualJargon";
 import {
   DEFAULT_SETTINGS,
   MESSAGE_TYPES,
@@ -107,12 +108,14 @@ export interface TranslationParams {
   promptTemplate?: string;
   apiKey?: string;
   selectionContext?: SelectionContext;
+  jargonReferences?: unknown;
   bypassJargonVault?: boolean;
   prismMode?: boolean;
   responseMode?: "text" | "genui-v1";
   genUiRequest?: GenUiRequest;
   /** Let a normal sidepanel answer optionally attach a validated interactive explanation. */
   autoGenUi?: boolean;
+  progressDraftPreview?: boolean;
 }
 
 interface StreamChunk {
@@ -249,6 +252,7 @@ export function buildMessagesPayload(
     promptTemplate?: string;
     selectionContext?: SelectionContext;
     prismMode?: boolean;
+    jargonReferences?: unknown;
   }
 ): any[] {
   const {
@@ -258,7 +262,9 @@ export function buildMessagesPayload(
     promptTemplate = DEFAULT_SETTINGS.promptTemplate,
     selectionContext,
     prismMode = false,
+    jargonReferences,
   } = params;
+  const referenceText = formatJargonReferences(jargonReferences);
 
   const normalizedTopLevelContext = normalizeSelectionContext(selectionContext);
   const normalizedMessageContexts =
@@ -325,6 +331,11 @@ export function buildMessagesPayload(
           ];
         }
       }
+      if (isLastUser && referenceText) {
+        contextualContent = typeof contextualContent === "string"
+          ? contextualContent + referenceText
+          : [...contextualContent, { type: "text", text: referenceText }];
+      }
       // 合并当前轮次自身的 msg.images 和顶层传入的 params.images（如果是最后一条 user 消息）
       const combinedImages: ImageContent[] = [
         ...(msg.images || []),
@@ -365,7 +376,7 @@ export function buildMessagesPayload(
   const userText = normalizedTopLevelContext
     ? buildContextualUserText(text, normalizedTopLevelContext)
     : text;
-  const formattedUserContent = formatMultimodalContent(userText, images);
+  const formattedUserContent = formatMultimodalContent(userText + referenceText, images);
   return [
     { role: "system", content: systemPrompt },
     {
@@ -469,7 +480,8 @@ export class TranslationService {
         if (target.kind !== "sidepanel" || !target.sessionId) throw new Error(GENUI_FAILURE_TEXT);
         genUiRequest = validateGenUiRequest(params.genUiRequest);
       }
-      const jargonTerm = genUiMode ? undefined : getJargonReuseTerm(params);
+      const jargonTerm = genUiMode || formatJargonReferences(params.jargonReferences)
+        ? undefined : getJargonReuseTerm(params);
       if (jargonTerm) {
         let savedItem;
         try {
@@ -518,6 +530,7 @@ export class TranslationService {
         images,
         promptTemplate: genUiMode ? GENUI_SYSTEM_PROMPT : promptTemplate,
         selectionContext: params.selectionContext,
+        jargonReferences: genUiMode ? undefined : params.jargonReferences,
         prismMode,
       });
 
@@ -648,7 +661,7 @@ export class TranslationService {
         }
         const lines = buffer.split(/\r?\n/);
         buffer = done ? "" : lines.pop() || "";
-        const currentChunk = this.parseStreamLines(lines, genUiMode);
+        const currentChunk = this.parseStreamLines(lines, genUiMode, params.progressDraftPreview);
 
         if (autoGenUi && currentChunk.toolCalls.length) {
           for (const toolCall of currentChunk.toolCalls) {
@@ -720,7 +733,7 @@ export class TranslationService {
             timeoutGuard.markMeaningfulOutput();
           }
 
-          const delivered = genUiMode ? RequestManager.isActiveRequest(requestId) : await timeoutGuard.run(
+          const delivered = genUiMode || params.progressDraftPreview ? RequestManager.isActiveRequest(requestId) : await timeoutGuard.run(
             this.sendTranslationUpdate(
               requestContext,
               result,
@@ -745,7 +758,7 @@ export class TranslationService {
 
         streamFinished = done || currentChunk.done;
         if (currentChunk.done && !done) {
-          releaseStreamReader(streamReader, true, genUiMode);
+          releaseStreamReader(streamReader, true, genUiMode || params.progressDraftPreview);
           reader = undefined;
         }
       }
@@ -817,6 +830,8 @@ export class TranslationService {
         }
         if (!genUiWarning && toolsRejectedByProvider) genUiWarning = GENUI_TOOL_UNAVAILABLE_WARNING;
       }
+      // Return writing drafts only to their caller: no broadcast or history.
+      if (params.progressDraftPreview) return result;
       const finalDelivered = await this.sendTranslationUpdate(
         requestContext,
         result,
@@ -869,6 +884,11 @@ export class TranslationService {
 
       return result;
     } catch (error: any) {
+      if (params.progressDraftPreview) {
+        if (error?.name === "AbortError" || !RequestManager.isActiveRequest(requestId)) return;
+        // Provider errors can reflect request text back; use a generic message.
+        throw new Error("未能生成进度消息，请检查模型配置或重试。");
+      }
       if (genUiMode) {
         if (error?.name === "AbortError" || !RequestManager.isActiveRequest(requestId)) return;
         await this.sendTranslationError(requestContext, GENUI_FAILURE_TEXT, "", "", genUiRequest?.assistantMessageId);
@@ -945,7 +965,7 @@ export class TranslationService {
       throw new Error(message);
     } finally {
       if (reader) {
-        releaseStreamReader(reader, !streamFinished, genUiMode);
+        releaseStreamReader(reader, !streamFinished, genUiMode || params.progressDraftPreview);
       }
       genUiOutput?.clear();
       autoGenUiOutput?.clear();
@@ -954,7 +974,7 @@ export class TranslationService {
     }
   }
 
-  private static parseStreamLines(lines: string[], genUiMode = false): StreamChunk {
+  private static parseStreamLines(lines: string[], genUiMode = false, privatePreview = false): StreamChunk {
     const chunk: StreamChunk = {
       content: "",
       reasoningContent: "",
@@ -1017,6 +1037,8 @@ export class TranslationService {
         }
       } catch (error) {
         if (genUiMode) throw new Error(GENUI_FAILURE_TEXT);
+        // A malformed provider frame can include draft text in its parse error.
+        if (privatePreview) throw new Error("进度预览响应格式无效");
         logger.error("解析流式响应失败:", error, {
           rawDataLength: line.length,
         });

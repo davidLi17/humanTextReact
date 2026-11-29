@@ -345,7 +345,6 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
           thinkingEnabled: userSettings.thinkingEnabled,
           temperature: userSettings.temperature,
           promptTemplate: userSettings.promptTemplate,
-          apiKey: userSettings.apiKey,
           source: "popup",
           bypassJargonVault: options.bypassJargonVault,
         });

@@ -9,6 +9,8 @@ export interface SelectionContextSource {
 export interface SelectionContext {
   selectedText: string;
   paragraph: string;
+  /** Local selection offset in the normalized paragraph, not included in prompts. */
+  wordOffset?: number;
   source?: SelectionContextSource;
 }
 
@@ -99,6 +101,7 @@ export function normalizeSelectionContext(
   const candidate = value as {
     selectedText?: unknown;
     paragraph?: unknown;
+    wordOffset?: unknown;
     source?: { title?: unknown; url?: unknown };
   };
   if (typeof candidate.paragraph !== "string") return undefined;
@@ -126,9 +129,16 @@ export function normalizeSelectionContext(
       : undefined;
   const url = getSafeHttpUrl(candidate.source?.url);
 
+  const wordOffset = candidate.wordOffset;
+  const normalizedSelected = originalSelectedText.replace(/\s+/gu, " ").trim();
+  const verifiedOffset = typeof wordOffset === "number" && Number.isSafeInteger(wordOffset) &&
+    wordOffset >= 0 && paragraph.slice(wordOffset, wordOffset + normalizedSelected.length) === normalizedSelected
+    ? wordOffset : undefined;
+
   return {
     selectedText: originalSelectedText,
     paragraph,
+    ...(verifiedOffset !== undefined ? { wordOffset: verifiedOffset } : {}),
     source: title || url ? { title: title || undefined, url } : undefined,
   };
 }

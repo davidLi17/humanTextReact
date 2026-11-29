@@ -16,6 +16,8 @@ export interface JargonItem {
   id: string;
   term: string;
   explanation: string;
+  aliases?: string[];
+  domainScope?: string[];
   analogy?: string;
   sourceContext?: string;
   sourceUrl?: string;

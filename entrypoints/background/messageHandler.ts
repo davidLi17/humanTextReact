@@ -1,3 +1,8 @@
+import { listWebWordMarks, lookupWebWordMark, openWebWordMark, removeWebWordMark, saveAnchoredWord } from "./webWordMarks";
+import { WEB_WORD_LIST, WEB_WORD_LOOKUP, WEB_WORD_OPEN, WEB_WORD_REMOVE } from "../shared/webWordMarks";
+import { normalizeProgressDraftSource, PROGRESS_DRAFT_SYSTEM_PROMPT } from "../shared/progressDraft";
+import { resolveSelectedJargonReferences, type JargonReference } from "@/entrypoints/shared/contextualJargon";
+import { readJargonRecommendationSource } from "@/entrypoints/shared/jargonStorage";
 import { restoreImageRequest } from "../shared/imageMessageTransport";
 import { captureElement } from "./elementCapture";
 import {
@@ -62,6 +67,10 @@ export class MessageHandler {
    */
   private static handlers: Record<string, MessageHandlerFn> = {
     captureElement,
+    [WEB_WORD_LIST]: listWebWordMarks,
+    [WEB_WORD_OPEN]: openWebWordMark,
+    [WEB_WORD_LOOKUP]: lookupWebWordMark,
+    [WEB_WORD_REMOVE]: removeWebWordMark,
     sidepanelTabId: (_request, sender) => ({ tabId: sender.tab?.id }),
     // 快捷键更改
     shortcutChanged: async () => {
@@ -75,6 +84,28 @@ export class MessageHandler {
     },
     // 翻译
     [MESSAGE_TYPES.TRANSLATE]: async (request, sender) => {
+      if (request.progressDraftPreview === true) {
+        const text = normalizeProgressDraftSource(request.text);
+        const requestId = request.requestId;
+        if (!text || typeof requestId !== "string" ||
+            !/^[a-f0-9-]{36}$/i.test(requestId) ||
+            request.sessionId !== `progress-preview:${requestId}` ||
+            !isVerifiedGenUiSender(request, sender, browser.runtime)) {
+          throw new Error("无效的进度同步请求");
+        }
+        RequestManager.createRequest(requestId, createSidepanelTarget(request.sessionId));
+        const context = RequestManager.claimRequest(requestId);
+        if (!context) return { success: false, requestId };
+        try {
+          const result = await TranslationService.translateText({
+            text, promptTemplate: PROGRESS_DRAFT_SYSTEM_PROMPT, prismMode: false,
+            bypassJargonVault: true, progressDraftPreview: true,
+          }, context);
+          return { success: Boolean(result), requestId, result };
+        } finally {
+          RequestManager.completeRequest(requestId);
+        }
+      }
       if (request.imageTransferCount && !isVerifiedGenUiSender(request, sender, browser.runtime))
         throw new Error("截图传输仅支持侧边栏请求");
       const responseMode: "text" | "genui-v1" = request.responseMode === undefined ? "text" : request.responseMode;
@@ -123,6 +154,16 @@ export class MessageHandler {
           thinkingEnabled = settings.thinkingEnabled;
         }
 
+        // Only the extension-owned surface can approve glossary data for this turn.
+        let jargonReferences: JargonReference[] | undefined;
+        if (responseMode === "text" && request.jargonReferences &&
+            isVerifiedGenUiSender(request, sender, browser.runtime)) {
+          jargonReferences = resolveSelectedJargonReferences(
+            request.jargonReferences, await readJargonRecommendationSource(), request.messages,
+          );
+          if (!jargonReferences) throw new Error("生词本词条或引用已变化，请重新选择后发送");
+          if (requestContext.controller.signal.aborted) throw new DOMException("请求已取消", "AbortError");
+        }
         // 构建翻译参数，支持新的多模态格式与多轮消息格式
         const translationParams = {
           text: request.text,
@@ -133,6 +174,7 @@ export class MessageHandler {
           promptTemplate: request.promptTemplate,
           apiKey: request.apiKey,
           selectionContext,
+          jargonReferences,
           bypassJargonVault: responseMode === "genui-v1" || request.bypassJargonVault === true,
           prismMode: responseMode === "genui-v1" ? false : request.prismMode,
           responseMode,
@@ -226,7 +268,10 @@ export class MessageHandler {
       return { success: true };
     },
     // 保存/添加黑话生词条目
-    [MESSAGE_TYPES.SAVE_JARGON_ITEM]: async (request) => {
+    [MESSAGE_TYPES.SAVE_JARGON_ITEM]: async (request, sender) => {
+      if (request.anchor || request.preserveExisting === true) {
+        return { success: true, ...(await saveAnchoredWord(request.item, request.anchor, sender)) };
+      }
       const item = await JargonVault.addJargon(request.item);
       return { success: true, item };
     },
