@@ -85,6 +85,21 @@ test("shared request path: popup, sidepanel, opt-in selection, evidence and expl
     expect(result.content).toContain("[source.example.com](https://source.example.com/docs)");
     expect(result.content).not.toContain("javascript:");
 
+    // Exact Chat Completions shape: reading a supplied URL without running a search.
+    const read = {
+      type: "deepseek_read_url", status: "completed", kind: "read_link",
+      action: { type: "read_link", url: "https://example.com/docs" },
+      page: { url: "https://example.com/docs", title: "文档" },
+    };
+    payload = sse(answer, { choices: [{ finish_reason: "stop", delta: {
+      server_tool_calls: [{ calls: [read] }],
+      annotations: [{ type: "url_citation", url_citation: { url: read.page.url } }],
+    } }] });
+    const readOnly = await run(POPUP_TRANSLATION_TARGET, { text: "读 https://example.com/docs", webCheck: true });
+    expect(readOnly.content).toContain("已读取网页");
+    expect(readOnly.content).not.toContain("本次未调用联网工具");
+    expect(readOnly.content).toContain("[example.com](https://example.com/docs)");
+
     payload = sse(answer, stop);
     const tab = createSelectionTarget(28);
     await run(tab, { text: "只选这几个字" });

@@ -1897,10 +1897,14 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
       if (String(input) !== "https://api.deepseek.com/v1/chat/completions") return nativeFetch(input, init);
       const body = JSON.parse(String(init?.body));
       runtime.webCheckRequests.push(body);
+      const readOnly = body.tools?.some((tool: { type: string }) => tool.type === "deepseek_read_url");
+      const nativeCall = readOnly
+        ? { type: "deepseek_read_url", status: "completed", kind: "read_link", action: { type: "read_link", url: "https://example.com/docs" } }
+        : { type: "deepseek_web_search", status: "completed", action: { type: "search" } };
       const frames = [
         { choices: [{ delta: { content: "测试解释" } }] },
         { choices: [{ finish_reason: "stop", delta: body.tools?.[0]?.type === "deepseek_web_search" ? {
-          server_tool_calls: [{ calls: [{ type: "deepseek_web_search", status: "completed", action: { type: "search" } }] }],
+          server_tool_calls: [{ calls: [nativeCall] }],
           annotations: [{ type: "url_citation", url_citation: { url: "https://source.example.com/doc" } }],
         } : {} }] },
       ];
@@ -1915,6 +1919,7 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
   await popupWeb.check();
   await popup.getByRole("button", { name: "翻译", exact: true }).click();
   await expect(popup.getByRole("link", { name: "source.example.com" })).toHaveAttribute("href", "https://source.example.com/doc");
+  await expect(popup.getByText(/联网查证：已读取网页/)).toBeVisible();
   await expect(popupWeb).not.toBeChecked();
   const sidepanel = await harness.context.newPage();
   await sidepanel.goto(`${origin}/sidepanel.html`);

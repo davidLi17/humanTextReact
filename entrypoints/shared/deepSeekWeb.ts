@@ -59,7 +59,8 @@ function recordCall(evidence: WebEvidence, raw: any) {
   }
   if (raw.status !== "completed") return;
   if (raw.type === "deepseek_web_search" && raw.action?.type === "search") evidence.searched = true;
-  if (raw.action?.type === "open_page") evidence.read = true;
+  if (raw.action?.type === "open_page" ||
+      (raw.type === "deepseek_read_url" && raw.action?.type === "read_link")) evidence.read = true;
 }
 
 // Only provider-supplied URL annotations become clickable sources, never model-written footnotes.
