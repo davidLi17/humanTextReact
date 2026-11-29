@@ -144,6 +144,20 @@ afterEach(() => {
 });
 
 describe("Options 设置页面组件级交互与逻辑增强", () => {
+  test("划词联网默认关闭，开启后只保存在本机", async () => {
+    const mock = createBrowserMock();
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    render(<Options />);
+    await screen.findByDisplayValue("sk-initial-key");
+    const toggle = screen.getByRole("checkbox", { name: "划词时联网查证" }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(false);
+    fireEvent.click(toggle);
+    await waitFor(() => expect((mock.localStore.settings as any).selectionWebCheck).toBe(true));
+    expect((mock.syncStore.settings as any).selectionWebCheck).toBeUndefined();
+  });
+
   test("段落说明支持悬停、键盘聚焦和 Escape，并展示发送内容与具体示例", async () => {
     const mock = createBrowserMock();
     setTestGlobal("browser", mock.browser);

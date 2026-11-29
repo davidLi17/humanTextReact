@@ -1,3 +1,4 @@
+import { canUseDeepSeekWeb } from "../shared/deepSeekWeb";
 import {
   DEFAULT_SETTINGS,
   LOG_LEVELS,
@@ -64,6 +65,7 @@ interface Settings {
   thinkingEnabled: boolean;
   showSelectionToolbar: boolean;
   contextualSelectionEnabled: boolean;
+  selectionWebCheck?: boolean;
   prismModeEnabled: boolean;
   logLevel: LogLevel;
   theme: ThemeMode;
@@ -1131,6 +1133,20 @@ function Options() {
                 </div>
               </div>
 
+              <div className="setting-item">
+                <label htmlFor="selectionWebCheck">划词时联网查证</label>
+                <div className="switch-container">
+                  <input
+                    type="checkbox"
+                    id="selectionWebCheck"
+                    checked={canUseDeepSeekWeb(settings) && settings.selectionWebCheck === true}
+                    disabled={!canUseDeepSeekWeb(settings)}
+                    onChange={(event) => handleInputChange("selectionWebCheck", event.target.checked)}
+                  />
+                  <label htmlFor="selectionWebCheck" className="switch-label"></label>
+                </div>
+                <p>仅支持 DeepSeek 官方 Flash，默认关闭。开启后快捷键、右键和选区浮窗翻译可联网；只发送选中文字，不带页面地址或段落。查看旧标注不联网。</p>
+              </div>
               <div className="setting-item">
                 <label htmlFor="genUiEnabled">自动交互讲解</label>
                 <div className="switch-container">

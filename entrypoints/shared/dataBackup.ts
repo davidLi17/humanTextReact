@@ -112,9 +112,9 @@ export interface BackupRestoreResult {
   errors?: string[];
 }
 
-/** 备份导出时允许保留的设置键（强制排除 apiKey） */
+/** 备份导出时允许保留的设置键（排除 API 密钥和仅设备本地的联网选择） */
 const SETTINGS_BACKUP_KEYS = Object.keys(DEFAULT_SETTINGS).filter(
-  (key) => key !== "apiKey"
+  (key) => key !== "apiKey" && key !== "selectionWebCheck"
 ) as Array<keyof Omit<UserSettings, "apiKey">>;
 
 type StorageArea = {

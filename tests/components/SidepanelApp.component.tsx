@@ -402,6 +402,42 @@ afterEach(() => {
 });
 
 describe("Sidepanel App 真实 React 交互", () => {
+  test("侧栏联网只用于当前发送，不发旧对话，也不挤掉后续普通问答", async () => {
+    const mock = createBrowserMock({
+      sessions: [createOngoingSession()],
+      settings: { baseUrl: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-flash" },
+    });
+    setTestGlobal("browser", mock.browser);
+    render(<SidePanelApp />);
+    const toggle = await screen.findByRole("checkbox", { name: "联网查证（本次）" }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    const input = await screen.findByPlaceholderText(/输入追问、黑话术语或指令/);
+    fireEvent.change(input, { target: { value: "请查最新官方说明" } });
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    const request = await waitFor(() => {
+      const request = mock.sentMessages.find((item) => item.action === MESSAGE_TYPES.TRANSLATE);
+      expect(request).toBeDefined();
+      return request;
+    });
+    expect(request).toMatchObject({ webCheck: true, text: "请查最新官方说明" });
+    expect(request.messages).toBeUndefined();
+    expect(request.autoGenUi).toBeUndefined();
+    expect(toggle.checked).toBe(false);
+    act(() => mock.emitRuntimeMessage({
+      action: MESSAGE_TYPES.UPDATE_SIDEPANEL_TRANSLATION, requestId: request.requestId,
+      sessionId: request.sessionId, content: "查证完成", done: true,
+    }));
+    await screen.findByText("查证完成");
+    fireEvent.change(input, { target: { value: "普通追问一下" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => {
+      const followup = mock.sentMessages.filter((item) => item.action === MESSAGE_TYPES.TRANSLATE).at(-1);
+      expect(followup?.messages?.at(-1)?.content).toBe("普通追问一下");
+      expect(followup?.webCheck).toBeUndefined();
+    });
+  });
+
   test("标签页草稿恢复完成前禁止输入，恢复后输入并重开仍保留", async () => {
     const session = createOngoingSession();
     const mock = createBrowserMock({ sessions: [session] });

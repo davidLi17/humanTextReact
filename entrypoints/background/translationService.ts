@@ -1,3 +1,7 @@
+import {
+  canUseDeepSeekWeb, prepareDeepSeekWebText, DEEPSEEK_WEB_INSTRUCTION,
+  newWebEvidence, collectWebEvidence, formatWebEvidence,
+} from "../shared/deepSeekWeb";
 import { formatJargonReferences } from "@/entrypoints/shared/contextualJargon";
 import {
   DEFAULT_SETTINGS,
@@ -116,6 +120,7 @@ export interface TranslationParams {
   /** Let a normal sidepanel answer optionally attach a validated interactive explanation. */
   autoGenUi?: boolean;
   progressDraftPreview?: boolean;
+  webCheck?: boolean;
 }
 
 interface StreamChunk {
@@ -480,7 +485,21 @@ export class TranslationService {
         if (target.kind !== "sidepanel" || !target.sessionId) throw new Error(GENUI_FAILURE_TEXT);
         genUiRequest = validateGenUiRequest(params.genUiRequest);
       }
-      const jargonTerm = genUiMode || formatJargonReferences(params.jargonReferences)
+      const webSettings = (params.webCheck || target.kind === "tab") && !genUiMode && !params.progressDraftPreview
+        ? await timeoutGuard.run(SettingsUtils.getSettings()) : undefined;
+      const eligible = webSettings && canUseDeepSeekWeb(webSettings);
+      if (params.webCheck && !eligible) throw new Error("联网查证需要使用 DeepSeek 官方 Flash 和已保存的 API Key");
+      const webEnabled = Boolean(eligible && (params.webCheck ||
+        (target.kind === "tab" && webSettings?.selectionWebCheck === true && !chatMessages && !images.length)));
+      const webEvidence = webEnabled ? newWebEvidence() : undefined;
+      if (webEnabled) autoGenUi = false;
+      if (webEnabled && images.length) throw new Error("联网查证首版仅支持文字，请先移除图片");
+      if (webEnabled && text.length > 12_000) throw new Error("联网查证请将本次文本缩短到 12,000 字以内");
+      const webInput = webEnabled ? prepareDeepSeekWebText(text, target.kind !== "tab") : undefined;
+      if (webInput && (!webInput.text || !webInput.text.replaceAll("[链接已省略]", "").trim())) {
+        throw new Error("没有可供联网查证的文字或公开链接");
+      }
+      const jargonTerm = webEnabled || genUiMode || formatJargonReferences(params.jargonReferences)
         ? undefined : getJargonReuseTerm(params);
       if (jargonTerm) {
         let savedItem;
@@ -506,25 +525,28 @@ export class TranslationService {
         }
       }
 
-      const config = await timeoutGuard.run(SettingsUtils.getSettings());
-      const apiKey = params.apiKey || config.apiKey;
+      const config = webSettings ?? await timeoutGuard.run(SettingsUtils.getSettings());
+      const apiKey = webEnabled ? config.apiKey : (params.apiKey || config.apiKey);
       if (!SettingsUtils.isApiKeyConfigured(apiKey)) {
         throw new Error("请先在设置中配置 API Key");
       }
 
       const promptTemplate =
-        params.promptTemplate ||
+        (webEnabled ? undefined : params.promptTemplate) ||
         config.promptTemplate ||
         DEFAULT_SETTINGS.promptTemplate;
 
-      const prismMode = genUiMode ? false : params.prismMode ?? config.prismModeEnabled ?? false;
+      const prismMode = genUiMode || webEnabled ? false : params.prismMode ?? config.prismModeEnabled ?? false;
       // Prism answers have a fixed readable format, so leave that flow text-only.
       if (prismMode) autoGenUi = false;
       if (autoGenUi) {
         if (target.kind !== "sidepanel" || !target.sessionId) throw new Error(GENUI_FAILURE_TEXT);
         genUiRequest = validateGenUiRequest(params.genUiRequest);
       }
-      const messagesPayload = buildMessagesPayload({
+      const messagesPayload = webInput ? [
+        { role: "system", content: promptTemplate + "\n\n" + DEEPSEEK_WEB_INSTRUCTION },
+        { role: "user", content: webInput.text },
+      ] : buildMessagesPayload({
         text,
         messages: genUiMode ? chatMessages?.filter((message) => message.role !== "system") : chatMessages,
         images,
@@ -576,6 +598,13 @@ export class TranslationService {
         requestBody.tool_choice = "auto";
       }
 
+      if (webInput) {
+        requestBody.thinking = { type: "disabled" };
+        requestBody.tools = [
+          { type: "deepseek_web_search" },
+          ...(webInput.readLink ? [{ type: "deepseek_read_url" }] : []),
+        ];
+      }
       timeoutGuard.startFetchHeadersTimeout();
       let response: Response;
       let responseErrorBody: string | undefined;
@@ -588,6 +617,7 @@ export class TranslationService {
               Authorization: `Bearer ${apiKey}`,
             },
             body: JSON.stringify(requestBody),
+            ...(webEnabled ? { redirect: "error" as const } : {}),
             signal: controller.signal,
           })
         );
@@ -661,7 +691,7 @@ export class TranslationService {
         }
         const lines = buffer.split(/\r?\n/);
         buffer = done ? "" : lines.pop() || "";
-        const currentChunk = this.parseStreamLines(lines, genUiMode, params.progressDraftPreview);
+        const currentChunk = this.parseStreamLines(lines, genUiMode, params.progressDraftPreview, webEvidence);
 
         if (autoGenUi && currentChunk.toolCalls.length) {
           for (const toolCall of currentChunk.toolCalls) {
@@ -787,6 +817,7 @@ export class TranslationService {
 
       // Never parse an incomplete/cancelled stream, even if its prefix is valid JSON.
       if (!RequestManager.isActiveRequest(requestId) || controller.signal.aborted) return;
+      if (webEvidence) result += formatWebEvidence(webEvidence);
       if (autoGenUi && autoToolState && !["tool_calls", "stop", "length"].includes(streamFinishReason || "")) {
         autoToolInvalid = true;
       }
@@ -974,7 +1005,7 @@ export class TranslationService {
     }
   }
 
-  private static parseStreamLines(lines: string[], genUiMode = false, privatePreview = false): StreamChunk {
+  private static parseStreamLines(lines: string[], genUiMode = false, privatePreview = false, webEvidence?: ReturnType<typeof newWebEvidence>): StreamChunk {
     const chunk: StreamChunk = {
       content: "",
       reasoningContent: "",
@@ -996,9 +1027,12 @@ export class TranslationService {
         continue;
       }
 
+      let providerStreamError = false;
       try {
         const parsed = JSON.parse(data);
+        providerStreamError = Boolean(webEvidence && parsed?.error);
         const choice = parsed?.choices?.[0];
+        if (webEvidence && collectWebEvidence(webEvidence, choice)) chunk.meaningfulOutput = true;
         // finish_reason 只出现在末帧，而该帧的 delta 通常是空对象，
         // 因此必须在下面的 delta 判空之前捕获。
         if (typeof choice?.finish_reason === "string" && choice.finish_reason) {
@@ -1042,6 +1076,9 @@ export class TranslationService {
         logger.error("解析流式响应失败:", error, {
           rawDataLength: line.length,
         });
+      }
+      if (providerStreamError) {
+        throw new CodedError("DeepSeek 联网生成中断，已显示内容可能不完整，请重试", "INTERRUPTED");
       }
     }
 

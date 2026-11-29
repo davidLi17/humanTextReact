@@ -1879,3 +1879,65 @@ test("生词本：网页浮窗不暴露本地释义，脚本模拟点击不会�
   expect(harness.server.modelRequests).toHaveLength(1);
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
+
+test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触发", async ({ harness }) => {
+  const origin = `chrome-extension://${harness.extensionId}`;
+  const worker = harness.context.serviceWorkers()[0];
+  // Exercise the true extension message/background paths with synthetic provider frames.
+  // No live provider call and no real credentials.
+  await worker.evaluate(async () => {
+    const runtime = globalThis as any;
+    runtime.webCheckRequests = [];
+    await runtime.chrome.storage.local.set({ settings: {
+      baseUrl: "https://api.deepseek.com/v1/chat/completions",
+      model: "deepseek-flash", apiKey: "fixture-deepseek", updatedAt: Date.now(),
+    } });
+    const nativeFetch = globalThis.fetch;
+    runtime.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "https://api.deepseek.com/v1/chat/completions") return nativeFetch(input, init);
+      const body = JSON.parse(String(init?.body));
+      runtime.webCheckRequests.push(body);
+      const frames = [
+        { choices: [{ delta: { content: "测试解释" } }] },
+        { choices: [{ finish_reason: "stop", delta: body.tools?.[0]?.type === "deepseek_web_search" ? {
+          server_tool_calls: [{ calls: [{ type: "deepseek_web_search", status: "completed", action: { type: "search" } }] }],
+          annotations: [{ type: "url_citation", url_citation: { url: "https://source.example.com/doc" } }],
+        } : {} }] },
+      ];
+      return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("") + "data: [DONE]\n\n");
+    };
+  });
+  const popup = await harness.context.newPage();
+  await popup.goto(`${origin}/popup.html`);
+  const popupWeb = popup.getByRole("checkbox", { name: "联网查证（本次）" });
+  await expect(popupWeb).not.toBeChecked();
+  await popup.locator("textarea").fill("查一下公开资料 https://example.com/docs");
+  await popupWeb.check();
+  await popup.getByRole("button", { name: "翻译", exact: true }).click();
+  await expect(popup.getByRole("link", { name: "source.example.com" })).toHaveAttribute("href", "https://source.example.com/doc");
+  await expect(popupWeb).not.toBeChecked();
+  const sidepanel = await harness.context.newPage();
+  await sidepanel.goto(`${origin}/sidepanel.html`);
+  await sidepanel.getByPlaceholder(/输入追问、黑话术语或指令/).fill("查一下另一个词");
+  await sidepanel.getByRole("checkbox", { name: "联网查证（本次）" }).check();
+  await sidepanel.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(sidepanel.getByRole("link", { name: "source.example.com" })).toBeVisible();
+  const options = await harness.context.newPage();
+  await options.goto(`${origin}/options.html`);
+  const globalToggle = options.getByRole("checkbox", { name: "划词时联网查证" });
+  await expect(globalToggle).not.toBeChecked();
+  await globalToggle.check();
+  await expect.poll(() => options.evaluate(async () => (await (globalThis as any).chrome.storage.local.get("settings")).settings.selectionWebCheck)).toBe(true);
+  const article = await harness.context.newPage();
+  await article.goto(`${harness.server.baseUrl}/article`);
+  await createVisibleRangeSelection(article);
+  await article.getByRole("button", { name: "浮窗翻译" }).click();
+  await expect(article.getByRole("link", { name: "source.example.com" })).toBeVisible();
+  const requests = await worker.evaluate(() => (globalThis as any).webCheckRequests);
+  expect(requests).toHaveLength(3);
+  expect(requests[0].tools).toEqual([{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }]);
+  expect(requests[1].messages.at(-1).content).toBe("查一下另一个词");
+  expect(requests[2].messages.at(-1).content).toBe(SELECTED_TEXT);
+  expect(requests[2].tools).toEqual([{ type: "deepseek_web_search" }]);
+  expect(harness.unexpectedExternalRequests).toEqual([]);
+});

@@ -111,6 +111,9 @@ export interface TranslationAreaProps {
    * @description 触发翻译的函数。
    */
   onTranslate: () => void;
+  webAvailable?: boolean;
+  webCheck?: boolean;
+  onWebCheckChange?: (enabled: boolean) => void;
   /**
    * @description 将文本复制到剪贴板的函数。
    */

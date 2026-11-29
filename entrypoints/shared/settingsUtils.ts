@@ -18,6 +18,7 @@ export interface UserSettings {
   thinkingEnabled: boolean;
   showSelectionToolbar: boolean;
   contextualSelectionEnabled: boolean;
+  selectionWebCheck?: boolean;
   prismModeEnabled: boolean;
   logLevel: LogLevel;
   theme: ThemeMode;
@@ -76,6 +77,7 @@ function normalizeSettings(
     contextualSelectionEnabled:
       settings.contextualSelectionEnabled ??
       DEFAULT_SETTINGS.contextualSelectionEnabled,
+    selectionWebCheck: settings.selectionWebCheck === true,
     prismModeEnabled:
       settings.prismModeEnabled ?? DEFAULT_SETTINGS.prismModeEnabled,
     logLevel: settings.logLevel ?? DEFAULT_SETTINGS.logLevel,
@@ -197,6 +199,7 @@ export class SettingsUtils {
         }
 
         bindSavedCredential(resolved, localSettings, syncSettings);
+        resolved.selectionWebCheck = localSettings?.selectionWebCheck === true;
 
         const normalized = normalizeSettings(resolved as UserSettings);
         return this.withStoredFontScale(browserAPI, normalized);
@@ -217,7 +220,7 @@ export class SettingsUtils {
   private static async getSettingsLegacyFormat(
     browserAPI: any
   ): Promise<UserSettings> {
-    const keys = Object.keys(DEFAULT_SETTINGS);
+    const keys = Object.keys(DEFAULT_SETTINGS).filter((key) => key !== "selectionWebCheck");
 
     let syncSettings: Record<string, any> = {};
     let localSettings: Record<string, any> = {};
@@ -373,6 +376,7 @@ export class SettingsUtils {
         existing = { ...existing };
       }
       bindSavedCredential(existing, existingLocal, existingSync);
+      existing.selectionWebCheck = existingLocal.selectionWebCheck === true;
 
       const now = Date.now();
       const merged = defaults(
@@ -401,6 +405,7 @@ export class SettingsUtils {
       // 2. 同步存储：严格剔除 apiKey，绝不同步密钥至云端
       const syncSettings: Record<string, any> = { ...merged };
       delete syncSettings.apiKey;
+      delete syncSettings.selectionWebCheck;
 
       const [syncResult, localResult] = await Promise.allSettled([
         (async () => {
@@ -419,7 +424,8 @@ export class SettingsUtils {
 
       if (localResult.status === "rejected" &&
           (syncResult.status === "rejected" ||
-           Object.prototype.hasOwnProperty.call(newSettings, "apiKey"))) {
+           Object.prototype.hasOwnProperty.call(newSettings, "apiKey") ||
+           Object.prototype.hasOwnProperty.call(newSettings, "selectionWebCheck"))) {
         // Sync never persists a key or its deletion; it cannot stand in for local.
         throw localResult.reason;
       }

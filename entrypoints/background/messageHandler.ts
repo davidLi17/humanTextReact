@@ -112,13 +112,20 @@ export class MessageHandler {
       if (responseMode !== "text" && responseMode !== "genui-v1") {
         throw new Error("不支持的响应模式");
       }
-      const autoGenUi = responseMode === "text" && request.autoGenUi === true;
+      const webCheck = request.webCheck === true && responseMode === "text";
+      const popupUrl = webCheck && request.source === "popup" ? browser.runtime.getURL("/popup.html") : undefined;
+      const verifiedPopup = Boolean(popupUrl && browser.runtime.id && sender.id === browser.runtime.id &&
+        sender.url === popupUrl && (!sender.tab || sender.tab.url === popupUrl));
+      const target = verifiedPopup ? POPUP_TRANSLATION_TARGET : getRequestTarget(request, sender);
+      if (webCheck && !verifiedPopup && !isVerifiedGenUiSender(request, sender, browser.runtime)) {
+        throw new Error("联网查证只接受扩展弹窗或侧栏发起的请求");
+      }
+      const autoGenUi = !webCheck && responseMode === "text" && request.autoGenUi === true;
       const genUiRequest = responseMode === "genui-v1" || autoGenUi
         ? validateGenUiRequest(request.genUiRequest) : undefined;
       if ((responseMode === "genui-v1" || autoGenUi) && !isVerifiedGenUiSender(request, sender, browser.runtime)) {
         throw new Error("交互解释仅支持来自侧边栏的请求");
       }
-      const target = getRequestTarget(request, sender);
       let requestId =
         typeof request.requestId === "string" && request.requestId
           ? request.requestId
@@ -168,6 +175,7 @@ export class MessageHandler {
         const translationParams = {
           text: request.text,
           messages: request.messages,
+          webCheck,
           images: request.images || [],
           thinkingEnabled,
           temperature: request.temperature,

@@ -143,19 +143,21 @@ describe("纯函数：createBackupEnvelope / sanitizeSettingsForBackup / 命名�
     });
   });
 
-  test("sanitizeSettingsForBackup 强制排除 apiKey 与未知键", () => {
+  test("sanitizeSettingsForBackup 排除 apiKey、本机联网授权与未知键", () => {
     const sanitized = sanitizeSettingsForBackup({
       ...settingsFixture,
       apiKey: "sk-secret-key",
+      selectionWebCheck: true,
       hackedKey: "oops",
     });
     expect(sanitized.apiKey).toBeUndefined();
     expect(sanitized.hackedKey).toBeUndefined();
+    expect(sanitized.selectionWebCheck).toBeUndefined();
     expect(sanitized.model).toBe("test-model");
     expect(sanitized.theme).toBe("dark");
     expect(Object.keys(sanitized).sort()).toEqual(
       Object.keys(DEFAULT_SETTINGS)
-        .filter((key) => key !== "apiKey")
+        .filter((key) => key !== "apiKey" && key !== "selectionWebCheck")
         .sort()
     );
   });

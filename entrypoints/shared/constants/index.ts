@@ -108,6 +108,7 @@ export const DEFAULT_SETTINGS = {
   thinkingEnabled: false,
   showSelectionToolbar: true,
   contextualSelectionEnabled: true,
+  selectionWebCheck: false,
   prismModeEnabled: false,
   logLevel: LOG_LEVELS.OFF as LogLevel,
   theme: THEME_MODES.SYSTEM as ThemeMode,

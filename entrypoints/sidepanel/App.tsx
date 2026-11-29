@@ -1,3 +1,4 @@
+import { canUseDeepSeekWeb } from "../shared/deepSeekWeb";
 import { ReuseWebWord, SavedWebWordCard } from "./components/WebWordCards";
 import { wordAnchorFromSelection } from "../shared/webWordMarks";
 import { ProgressDraft } from "./components/ProgressDraft";
@@ -307,6 +308,9 @@ export default function SidePanelApp() {
   const [extractError, setExtractError] = useState<string | null>(null);
   const [copySuccessId, setCopySuccessId] = useState<string | null>(null);
   const [copyAllSuccess, setCopyAllSuccess] = useState<boolean>(false);
+  const [webAvailable, setWebAvailable] = useState(false);
+  const [webCheckSession, setWebCheckSession] = useState<string>();
+  useEffect(() => setWebCheckSession(undefined), [activeSessionId]);
   const [thinkingEnabled, setThinkingEnabled] = useState<boolean>(false);
   const [showDrawer, setShowDrawer] = useState<boolean>(false);
   const [showExportMenu, setShowExportMenu] = useState<boolean>(false);
@@ -776,6 +780,7 @@ export default function SidePanelApp() {
     const initSettings = async () => {
       try {
         const settings = await SettingsUtils.getSettings();
+        setWebAvailable(canUseDeepSeekWeb(settings));
         requestSettingsRef.current = {
           systemPrompt: settings.promptTemplate,
           prismMode: settings.prismModeEnabled,
@@ -793,6 +798,9 @@ export default function SidePanelApp() {
     void initSettings();
 
     const unsubscribe = SettingsUtils.onSettingsChanged((newSettings) => {
+      const supported = canUseDeepSeekWeb(newSettings);
+      setWebAvailable(supported);
+      if (!supported) setWebCheckSession(undefined);
       requestSettingsRef.current = {
         systemPrompt: newSettings.promptTemplate ?? requestSettingsRef.current.systemPrompt,
         prismMode: newSettings.prismModeEnabled ?? requestSettingsRef.current.prismMode,
@@ -2054,7 +2062,8 @@ export default function SidePanelApp() {
         const accepted = executeSendMessage(
           nextPrompt.text,
           nextPrompt.images,
-          nextPrompt.selectionContext
+          nextPrompt.selectionContext,
+          { webCheck: nextPrompt.webCheck }
         );
         if (accepted) {
           setPromptQueue((prev) =>
@@ -2200,6 +2209,7 @@ export default function SidePanelApp() {
     options: {
       elementSnapshots?: ElementSnapshot[];
       allowDuringManualDispatch?: boolean;
+      webCheck?: boolean;
       refinementMeta?: ChatMessage["refinementMeta"];
       groundedGoalMeta?: ChatMessage["groundedGoalMeta"];
       conversationRecapMeta?: ChatMessage["conversationRecapMeta"];
@@ -2216,6 +2226,12 @@ export default function SidePanelApp() {
       (session) => session.id === activeSessionIdRef.current
     );
     if (!currentSession || !text.trim()) return false;
+    if (options.webCheck && imagesToSend?.length) {
+      showToast("联网查证仅支持文字，请先移除图片");
+      return false;
+    }
+    // Do not even put history, DOM snapshots, quoted text or glossary entries on this request.
+    if (options.webCheck) contextToSend = undefined;
 
     if (options.elementSnapshots) {
       const error = elementImageBudget(options.elementSnapshots).error;
@@ -2231,7 +2247,8 @@ export default function SidePanelApp() {
       groundedGoalMeta: options.groundedGoalMeta,
       conversationRecapMeta: options.conversationRecapMeta,
     };
-    const prepared = options.payloadOverride
+    const prepared = options.webCheck ? { session: currentSession, payload: [userMessagePreview] }
+      : options.payloadOverride
       ? { session: currentSession, payload: options.payloadOverride }
       : prepareRegularRequest(userMessagePreview, currentSession.id);
     if (
@@ -2312,11 +2329,13 @@ export default function SidePanelApp() {
         targetKind: "sidepanel",
         source: "sidepanel",
         sessionId: currentSession.id,
-        messages: prepared.payload,
-        thinkingEnabled,
-        prismMode: options.prismMode ?? requestSettingsRef.current.prismMode,
-        ...automaticGenUiParams(currentRequestId, assistantMessageId, updatedSession.messages.slice(0, -1), prepared.payload,
-          !options.groundedGoalMeta && !options.conversationRecapMeta && !(options.prismMode ?? requestSettingsRef.current.prismMode)),
+        ...(options.webCheck ? { webCheck: true, text, prismMode: false } : {
+          messages: prepared.payload,
+          thinkingEnabled,
+          prismMode: options.prismMode ?? requestSettingsRef.current.prismMode,
+          ...automaticGenUiParams(currentRequestId, assistantMessageId, updatedSession.messages.slice(0, -1), prepared.payload,
+            !options.groundedGoalMeta && !options.conversationRecapMeta && !(options.prismMode ?? requestSettingsRef.current.prismMode)),
+        }),
         ...(options.bypassJargonVault ? { bypassJargonVault: true } : {}),
         ...(options.jargonReferences?.length ? { jargonReferences: options.jargonReferences } : {}),
       }).then((response) => {
@@ -2387,10 +2406,12 @@ export default function SidePanelApp() {
     if (manualDispatchRef.current) return;
     const text = (textToSend ?? inputText).trim();
     if (!text || isExtractingPage || !activeSession) return;
+    const useWeb = textToSend === undefined && webAvailable && webCheckSession === activeSession.id;
+    if (useWeb && images?.length) { showToast("联网查证仅支持文字，请先移除图片"); return; }
 
     // 忙碌态允许排队：当正在流式输出时，将问题存入 promptQueue（先进先出队列）
     if (isStreaming) {
-      const prepared = prepareRegularRequest(
+      const prepared = useWeb ? { payload: [{ role: "user" as const, content: text }] } : prepareRegularRequest(
         {
           role: "user",
           content: text,
@@ -2405,9 +2426,11 @@ export default function SidePanelApp() {
         sessionId: activeSession.id,
         text,
         images: images && images.length > 0 ? images : undefined,
-        selectionContext: pendingSelectionContext,
+        selectionContext: useWeb ? undefined : pendingSelectionContext,
+        webCheck: useWeb || undefined,
         createdAt: Date.now(),
       };
+      if (useWeb) setWebCheckSession(undefined);
       setPromptQueue((prev) => [...prev, queuedItem]);
       queueBlockedSessionIdRef.current = null;
       setQueueBlocked(false);
@@ -2424,8 +2447,9 @@ export default function SidePanelApp() {
     // 空闲态直接执行发送
     const imagesToSend = images;
     const contextToSend = pendingSelectionContext;
-    const accepted = executeSendMessage(text, imagesToSend, contextToSend);
+    const accepted = executeSendMessage(text, imagesToSend, contextToSend, { webCheck: useWeb });
     if (!accepted) return;
+    if (useWeb) setWebCheckSession(undefined);
     setInputText("");
     setActiveQuotedText(null);
     setImages([]);
@@ -2447,6 +2471,7 @@ export default function SidePanelApp() {
     let targetImages = images;
     let targetContext = pendingSelectionContext;
     let queuedId: string | undefined;
+    let useWeb = textToSend === undefined && webAvailable && webCheckSession === activeSession.id;
 
     // 如果输入框没有新文字，但队列中有排队项，直接取队首
     if (!targetText && promptQueue.length > 0) {
@@ -2458,12 +2483,14 @@ export default function SidePanelApp() {
       targetImages = head.images;
       targetContext = head.selectionContext;
       queuedId = head.id;
+      useWeb = head.webCheck === true;
     }
 
     if (!targetText) return;
+    if (useWeb && targetImages?.length) { showToast("联网查证仅支持文字，请先移除图片"); return; }
 
     const sessionId = activeSessionIdRef.current;
-    const prepared = prepareRegularRequest(
+    const prepared = useWeb ? { payload: [{ role: "user" as const, content: targetText }] } : prepareRegularRequest(
       {
         role: "user",
         content: targetText,
@@ -2483,9 +2510,10 @@ export default function SidePanelApp() {
       targetText,
       targetImages,
       targetContext,
-      { allowDuringManualDispatch: true }
+      { allowDuringManualDispatch: true, webCheck: useWeb }
     );
     if (!accepted) return;
+    if (useWeb && !queuedId) setWebCheckSession(undefined);
     queueBlockedSessionIdRef.current = null;
     setQueueBlocked(false);
     if (queuedId) {
@@ -2517,7 +2545,7 @@ export default function SidePanelApp() {
       showToast("请回到该问题所属会话后发送");
       return;
     }
-    const prepared = prepareRegularRequest(
+    const prepared = target.webCheck ? { payload: [{ role: "user" as const, content: target.text }] } : prepareRegularRequest(
       {
         role: "user",
         content: target.text,
@@ -2536,7 +2564,7 @@ export default function SidePanelApp() {
       target.text,
       target.images,
       target.selectionContext,
-      { allowDuringManualDispatch: true }
+      { allowDuringManualDispatch: true, webCheck: target.webCheck }
     );
     if (accepted) {
       setPromptQueue((prev) => prev.filter((p) => p.id !== id));
@@ -4792,11 +4820,18 @@ export default function SidePanelApp() {
 
               <div className="input-controls-bar">
                 <div className="input-tip-left">
+                  {webAvailable && activeSession && (
+                    <label title="仅本次。只发送输入框文字给 DeepSeek，不附带对话历史、选区段落或网页地址。">
+                      <input type="checkbox" checked={webCheckSession === activeSession.id}
+                        disabled={Boolean(images?.length)}
+                        onChange={(event) => setWebCheckSession(event.target.checked ? activeSession.id : undefined)} /> 联网查证（本次）
+                    </label>
+                  )}
                   {inputText.trim() && (
                     <button
                       type="button"
                       className="clear-input-btn"
-                      onClick={handleClearQuote}
+                      onClick={() => { setWebCheckSession(undefined); handleClearQuote(); }}
                     >
                       <Clear theme="outline" size="14" />
                       <span>清空</span>

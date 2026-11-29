@@ -1,3 +1,4 @@
+import { canUseDeepSeekWeb } from "../shared/deepSeekWeb";
 import {persistImages, resolveImageData, collectUnusedImages, withImageStoreLock, migrateLegacyImages} from "../shared/imageStore";
 import {
   MESSAGE_TYPES,
@@ -56,6 +57,8 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
     resultSource: undefined,
   });
 
+  const [webAvailable, setWebAvailable] = useState(false);
+  const [webCheck, setWebCheck] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const draftWriteQueue = useRef(Promise.resolve());
   const [showHistory, setShowHistory] = useState(false);
@@ -246,6 +249,7 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
           thinkingEnabled: settings.thinkingEnabled,
         }));
         setThemeMode(normalizeThemeMode(settings.theme));
+        setWebAvailable(canUseDeepSeekWeb(settings));
       } catch (error) {
         logger.error("❌ [Popup App] 加载设置失败:", error);
       }
@@ -267,6 +271,9 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
           thinkingEnabled: newSettings.thinkingEnabled,
         }));
         setThemeMode(normalizeThemeMode(newSettings.theme));
+        const supported = canUseDeepSeekWeb(newSettings);
+        setWebAvailable(supported);
+        if (!supported) setWebCheck(false);
       }
     );
 
@@ -312,6 +319,12 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
       return;
     }
 
+    const useWeb = !overrideText && webAvailable && webCheck;
+    if (useWeb && translationState.images.length) {
+      alert("联网查证仅支持文字，请先移除图片");
+      return;
+    }
+    if (useWeb) setWebCheck(false);
     const requestId = createRequestId();
     activeRequestIdRef.current = requestId;
     setTranslationState((prev: TranslationState) => ({
@@ -346,6 +359,7 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
           temperature: userSettings.temperature,
           promptTemplate: userSettings.promptTemplate,
           source: "popup",
+          ...(useWeb ? { webCheck: true } : {}),
           bypassJargonVault: options.bypassJargonVault,
         });
 
@@ -675,12 +689,15 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
           translationState={translationState}
           setTranslationState={setTranslationState}
           onTranslate={handleTranslate}
+          webAvailable={webAvailable}
+          webCheck={webCheck}
+          onWebCheckChange={setWebCheck}
           onCopy={copyToClipboard}
-          onShowHistory={showHistoryPanel}
+          onShowHistory={() => { setWebCheck(false); showHistoryPanel(); }}
           onOpenSettings={openSettings}
           themeMode={themeMode}
           onThemeChange={handleThemeChange}
-          onClearDraft={clearDraft}
+          onClearDraft={() => { setWebCheck(false); clearDraft(); }}
           onRetry={retryTranslate}
           onRegenerate={regenerateTranslate}
           onCancel={cancelTranslate}
