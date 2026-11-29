@@ -128,5 +128,5 @@
 * **自动化测试套件**：**347 项单测 100% 全部 PASS（0 Fail）**，覆盖协议编解码、队列出入队状态机、三棱镜容错解析与 DOM 穿透契约；
 * **生产制品包**：
   - 交付文件：`human-language-translator-1.4.0-chrome.zip`（`300.23 kB`）
-  - 本地热重载加载路径：`/Users/bytedance/lhg-Project/human-language-translator-1.3.0-chrome-mv3`
+  - 本地热重载加载路径：`~/lhg-Project/human-language-translator-1.3.0-chrome-mv3`
   - GitHub 仓库：已同步合并至最新主干 `main`。

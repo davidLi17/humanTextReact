@@ -6,7 +6,7 @@
   "status": "pass",
   "visualReview": "pending",
   "artifact": {
-    "path": "/Users/bytedance/lhg-Project/humanTextReact/docs/architecture/humantextreact-architecture.html",
+    "path": "docs/architecture/humantextreact-architecture.html",
     "sha256": "6398d1b3fd12f4753415b18bb36bc70a54e414e11ee631fdcc4d0dcd12777802",
     "bytes": 822013
   },

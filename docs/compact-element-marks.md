@@ -19,4 +19,4 @@
 
 用户提供的两张 Library 图片已定位并执行 materialize，但本环境下载失败。Library read 仅返回图片引用及 OCR，未取得可查看的原始像素；不能声称已目视检查这两张用户原图。已按用户明确的文字需求实现，并查看了本轮实际浏览器截图。
 
-本环境为 Linux，不能更新 /Users/bytedance/lhg-Project/ 固定 Mac 加载目录。本轮 ZIP 是独立验收预览，最低 Chrome 142 沿用 tab 侧栏版本。
+本环境为 Linux，不能更新 ~/lhg-Project/ 固定 Mac 加载目录。本轮 ZIP 是独立验收预览，最低 Chrome 142 沿用 tab 侧栏版本。

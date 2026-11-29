@@ -31,7 +31,7 @@ A 打开并输入草稿 → B/C 未开启时隐藏 → A 恢复 → B 独立开�
 
 本地类型检查与 567 项单元/组件测试已通过。[真实扩展 CI 39068988577](https://github.com/davidLi17/humanTextReact/actions/runs/39068988577) 已通过：14 项浏览器测试（13 项真实扩展、1 项 mock transport 浏览器测试），Chromium 153.0.8010.12。其中原生侧栏覆盖 A/B/C 切换、独立草稿、关闭不重开、重开恢复、刷新/导航、多窗口、Worker 停止后唤醒、后台已配置标签页关闭。实际原生侧栏截图见交付包 native-tab-A.png。本地浏览器受管理策略限制，未绕过策略。自动化真实快捷键关闭不能等同于人工点击浏览器 X，仍需用户在目标 Chrome 上人工验收点击 X；Chrome 142 最低版本与 Chrome 154 的报告尚未分别实测。
 
-当前环境为 Linux，无法更新 AGENTS.md 中的 /Users/bytedance/lhg-Project/ 固定 Chrome 加载目录；通过预览包交付。
+当前环境为 Linux，无法更新 AGENTS.md 中的 ~/lhg-Project/ 固定 Chrome 加载目录；通过预览包交付。
 
 ## What's changed
 
