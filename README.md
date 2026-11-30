@@ -4,6 +4,8 @@
 
 [![从 Chrome 应用商店安装](https://img.shields.io/badge/Chrome%20应用商店-立即安装-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chrome.google.com/webstore/detail/opkeilhfflnbncnllnhlobmpiokpebgn)
 
+[查看图文介绍](https://d2z2v73sq553e.ok.kimi.link)
+
 > 安装后需填写自己的 AI 接口与 API Key，详见[快速上手](#快速上手)。
 
 ![人话翻译器：把黑话翻译成人话](store-assets/02_store_marquee_1400x560.png)
