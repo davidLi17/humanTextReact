@@ -1268,6 +1268,96 @@ const readGenUiSessions = (page: import("@playwright/test").Page): Promise<ChatS
   return stored.sidepanel_chat_sessions || [];
 });
 
+test("问题目录只列当前会话的问题，在流式回答中跳回正确的同名问题并保留草稿", async ({ harness }, testInfo) => {
+  const page = await harness.context.newPage();
+  await page.goto(`chrome-extension://${harness.extensionId}/options.html`);
+  const now = Date.now();
+  const question = "GMV 和实付金额有什么区别？";
+  const answer = "第一轮：成交总额和实际付款不一定一样。";
+  const draft = "先写下还没发出去的草稿";
+  const sessions: ChatSession[] = [
+    {
+      id: "directory-current",
+      title: "目录测试会话",
+      createdAt: now,
+      updatedAt: now,
+      messages: [
+        { id: "directory-first", role: "user", content: `${question}\n题目的补充说明`, createdAt: now },
+        { id: "directory-first-answer", role: "assistant", content: answer, createdAt: now },
+        { id: "directory-page-card", role: "user", content: "这里是网页卡片的原始指令", createdAt: now,
+          pageMeta: { title: "网页通读示例", url: `${harness.server.baseUrl}/article`, isWebPageReading: true } },
+        { id: "directory-filler", role: "assistant",
+          content: Array.from({ length: 45 }, (_, index) => `第 ${index + 1} 段，填满一张窄侧栏以验证真实滚动。`).join("\n\n"),
+          createdAt: now },
+        { id: "directory-second", role: "user", content: question, createdAt: now },
+        { id: "directory-second-answer", role: "assistant", content: "第二轮：这里不该被第一条目录跳中。", createdAt: now },
+      ],
+    },
+    {
+      id: "directory-other",
+      title: "另一条对话",
+      createdAt: now,
+      updatedAt: now,
+      messages: [{ id: "directory-other-user", role: "user", content: "退款什么时候到账？", createdAt: now }],
+    },
+  ];
+  await page.evaluate(async (data) => {
+    await (globalThis as any).chrome.storage.local.set({
+      sidepanel_chat_sessions: data,
+      sidepanel_active_session_id: data[0].id,
+    });
+  }, sessions);
+  await page.goto(`chrome-extension://${harness.extensionId}/sidepanel.html`);
+  await page.setViewportSize({ width: 350, height: 680 });
+  await expect(page.locator('[data-message-id="directory-second"]')).toBeInViewport();
+  const directory = page.getByRole("button", { name: "目录", exact: true });
+  const list = page.getByRole("region", { name: "问题目录" });
+  const input = page.getByPlaceholder("输入追问、黑话术语或指令", { exact: false });
+  const gate = harness.server.createGenUiPreviewGate();
+
+  try {
+    await input.fill(GENUI_AUTO_QUESTION);
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    await expect.poll(() => harness.server.modelRequests.length).toBe(1);
+    await expect(page.getByLabel("交互讲解卡片")).toBeVisible();
+    await expect(page.getByRole("button", { name: "停止生成" })).toBeVisible();
+    await input.fill(draft);
+
+    await directory.click();
+    await expect(list.getByRole("button")).toHaveText([
+      `1${question}`, `2${question}`, `3${GENUI_AUTO_QUESTION}`,
+    ]);
+    await page.screenshot({ path: testInfo.outputPath("question-directory-open.png") });
+    // Use the keyboard to select the earlier of two identically titled entries.
+    await directory.press("ArrowDown");
+    await expect(list.getByRole("button", { name: question, exact: true }).first()).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(list).toHaveCount(0);
+    await expect(directory).toBeFocused();
+    await expect(page.locator('[data-message-id="directory-first"]')).toBeInViewport();
+    await expect(page.getByText(answer, { exact: true })).toBeInViewport();
+    await expect(page.locator('[data-message-id="directory-second"]')).not.toBeInViewport();
+    await expect(input).toHaveValue(draft);
+  } finally {
+    gate.release();
+  }
+  await expect(page.getByRole("button", { name: "停止生成" })).toHaveCount(0);
+  await expect(page.locator('[data-message-id="directory-first"]')).toBeInViewport();
+  await expect(input).toHaveValue(draft);
+
+  await directory.click();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await directory.click();
+  await page.getByTitle("会话与生词本抽屉").click();
+  await expect(list).toHaveCount(0);
+  await page.getByText("另一条对话", { exact: true }).click();
+  await directory.click();
+  await expect(list.getByRole("button")).toHaveText("1退款什么时候到账？");
+  expect(harness.server.modelRequests).toHaveLength(1);
+  expect(harness.unexpectedExternalRequests).toEqual([]);
+});
+
 test("GenUI normal request keeps text visible, persists local selection, and regenerates in the same message",async({harness},testInfo)=>{
   const previewGate=harness.server.createGenUiPreviewGate();
   const page=await openGenUiSource(harness);

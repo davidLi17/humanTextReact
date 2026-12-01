@@ -2,6 +2,7 @@ import { canUseDeepSeekWeb } from "../shared/deepSeekWeb";
 import { ReuseWebWord, SavedWebWordCard } from "./components/WebWordCards";
 import { wordAnchorFromSelection } from "../shared/webWordMarks";
 import { ProgressDraft } from "./components/ProgressDraft";
+import { QuestionDirectory } from "./components/QuestionDirectory";
 import ContextualJargonPicker from "./components/ContextualJargonPicker";
 import { formatJargonReferences, type JargonReference } from "@/entrypoints/shared/contextualJargon";
 import { StoredImage } from "./components/StoredImage";
@@ -223,6 +224,7 @@ interface PendingSidepanelEnvelope {
 }
 
 interface PendingSessionJump {
+  behavior?: ScrollBehavior;
   sessionId: string;
   messageId: string;
 }
@@ -1235,7 +1237,7 @@ export default function SidePanelApp() {
     []
   );
 
-  // 搜索命中优先于会话切换后的“回到底部”：它会接管本次滚动并锁定自动跟随。
+  // 消息定位优先于“回到底部”：接管本次滚动并暂停自动跟随。
   useEffect(() => {
     if (
       !pendingSessionJump ||
@@ -1266,7 +1268,10 @@ export default function SidePanelApp() {
         return;
       }
 
-      target.scrollIntoView({ block: "center", behavior: "smooth" });
+      target.scrollIntoView({
+        block: "center",
+        behavior: pendingSessionJump.behavior ?? "smooth",
+      });
       if (searchHighlightTimerRef.current) {
         clearTimeout(searchHighlightTimerRef.current);
       }
@@ -3636,6 +3641,20 @@ export default function SidePanelApp() {
         </div>
 
         <div className="header-bar-right">
+          {activeView === "chat" && activeSession && (
+            <QuestionDirectory
+              key={activeSession.id}
+              messages={activeSession.messages}
+              onJump={(messageId) =>
+                setPendingSessionJump({
+                  sessionId: activeSession.id,
+                  messageId,
+                  // Do not spend a smooth-scroll frame near the bottom while streaming.
+                  behavior: "instant",
+                })
+              }
+            />
+          )}
           <FontScaleControl
             compact
             value={fontScalePercent}
