@@ -2019,7 +2019,12 @@ for (const { name, url, response, composer, slate } of nativeFollowUpFixtures) {
     const editor = page.locator(slate || composer.includes('id="editor"') ? "#editor" : "textarea");
     await expect(editor).toBeFocused();
     await expect.poll(() => editor.evaluate((el) => (el instanceof HTMLTextAreaElement ? el.value : (el as HTMLElement).innerText).trim()))
-      .toBe("已有草稿\n\n> 第一段");
+      // Chromium can expose one additional block break in innerText for execCommand.
+      // The textarea and Slate fixture still verify the exact plain-text payload.
+      .toMatch(slate || composer.startsWith("<textarea")
+        ? /^已有草稿\n\n> 第一段$/
+        : /^已有草稿\n{2,3}> 第一段$/);
+    await expect(page.getByText("没能加入输入框，可以重新选中文字后复制。")).toHaveCount(0);
     if (name === "ChatGPT") await expect(page.locator("#prompt-textarea")).toHaveText("隐藏草稿");
     const signals = await page.evaluate(() => ({
       sent: (window as unknown as { sent: number }).sent,
