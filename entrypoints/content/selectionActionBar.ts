@@ -25,6 +25,8 @@ import {
 } from "@/entrypoints/shared/selectionContext";
 import { extractSelectionContext } from "./selectionContextExtractor";
 
+import { appendNativeFollowUp, nativeFollowUpSite, type NativeChatSite } from "./nativeFollowUp";
+
 const logger = createLogger("selection-action-bar", "✨");
 
 export interface RectLike {
@@ -259,6 +261,9 @@ export interface SelectionActionBarCallbacks {
 export class SelectionActionBar {
   private container: HTMLElement | null = null;
   private currentSelectedText = "";
+  private nativeDraft: { site: NativeChatSite; url: string } | undefined;
+  private nativeNotice: HTMLElement | undefined;
+  private nativeNoticeTimer: ReturnType<typeof setTimeout> | undefined;
   private currentSelectionContext: SelectionContext | undefined;
   private contextualSelectionEnabled: boolean =
     DEFAULT_SETTINGS.contextualSelectionEnabled;
@@ -360,6 +365,11 @@ export class SelectionActionBar {
     this.currentSelectedText = envelope.text;
     this.currentSelectionContext = envelope.selectionContext;
     const bar = this.ensureContainer(doc);
+    const site = win?.location && nativeFollowUpSite(win, doc);
+    this.nativeDraft = site && win ? { site, url: win.location.href } : undefined;
+    const followUp = bar.querySelector<HTMLElement>(".translator-native-follow-up");
+    if (followUp) followUp.style.display = this.nativeDraft ? "inline-flex" : "none";
+    if (this.nativeDraft) bar.style.display = "inline-flex";
     const viewport: ViewportLike = {
       width: win?.innerWidth || 1024,
       height: win?.innerHeight || 768,
@@ -399,6 +409,7 @@ export class SelectionActionBar {
     }
     this.isVisible = false;
     this.currentSelectedText = "";
+    this.nativeDraft = undefined;
     this.currentSelectionContext = undefined;
     logger.log("隐藏快捷操作条");
   }
@@ -421,6 +432,8 @@ export class SelectionActionBar {
       this.fontScaleNoticeTimer = null;
     }
 
+    clearTimeout(this.nativeNoticeTimer);
+    this.nativeNotice?.remove();
     if (this.container) {
       this.container.remove();
       this.container = null;
@@ -493,6 +506,11 @@ export class SelectionActionBar {
         <span class="translator-action-icon" aria-hidden="true">📋</span>
         <span class="translator-action-text">复制</span>
       </button>
+      <span class="translator-native-follow-up" style="display:none;align-items:center;gap:3px">
+        <span class="translator-action-divider" aria-hidden="true"></span>
+        <button type="button" class="translator-action-btn translator-action-btn-native"
+          title="把选中文字加入当前对话的输入框，不自动发送">引用追问</button>
+      </span>
     `;
 
     // 防止在操作条上点击时导致选区被浏览器清空
@@ -528,10 +546,41 @@ export class SelectionActionBar {
       void this.handleCopyClick(copyBtn as HTMLButtonElement);
     });
 
+    const nativeBtn = bar.querySelector<HTMLButtonElement>(".translator-action-btn-native");
+    nativeBtn?.addEventListener("click", async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const draft = this.nativeDraft;
+      const text = this.currentSelectedText;
+      if (!draft || targetDocument.location?.href !== draft.url || !text.trim()) {
+        this.hide();
+        return;
+      }
+      this.hide();
+      if (!(await appendNativeFollowUp(targetDocument, draft.site, text)) && !this.destroyed) {
+        this.showNativeDraftError(targetDocument);
+      }
+    });
+
     targetDocument.body.appendChild(bar);
     applyFontScale(bar, this.fontScaleController.getValue());
     this.container = bar;
     return bar;
+  }
+
+  private showNativeDraftError(doc: Document): void {
+    const notice = doc.createElement("div");
+    notice.className = "translator-font-scale-toast";
+    notice.style.position = "fixed";
+    notice.style.zIndex = "2147483647";
+    notice.setAttribute("data-translator-element", "true");
+    notice.setAttribute("role", "status");
+    notice.textContent = "没能加入输入框，可以重新选中文字后复制。";
+    doc.body.appendChild(notice);
+    this.nativeNotice?.remove();
+    this.nativeNotice = notice;
+    clearTimeout(this.nativeNoticeTimer);
+    this.nativeNoticeTimer = setTimeout(() => notice.remove(), 3000);
   }
 
   private async handleTranslatePopupClick(): Promise<void> {
