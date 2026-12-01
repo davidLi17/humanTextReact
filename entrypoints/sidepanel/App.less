@@ -2117,6 +2117,42 @@
     .input-tip-left {
       display: flex;
       align-items: center;
+      gap: 4px;
+
+      .sidepanel-web-check-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 7px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--color-text-secondary);
+        font: inherit;
+        font-size: calc(11px * var(--ht-font-scale, 1));
+        white-space: nowrap;
+        cursor: pointer;
+
+        &:hover:not(:disabled):not([aria-pressed="true"]) {
+          background: var(--color-bg-hover);
+        }
+
+        &[aria-pressed="true"] {
+          border-color: var(--color-primary);
+          background: var(--color-primary-light);
+          color: var(--color-primary);
+          font-weight: 600;
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--color-primary);
+          outline-offset: 1px;
+        }
+
+        &:disabled {
+          cursor: wait;
+        }
+      }
 
       .clear-input-btn {
         display: flex;

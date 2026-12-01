@@ -402,39 +402,52 @@ afterEach(() => {
 });
 
 describe("Sidepanel App 真实 React 交互", () => {
-  test("侧栏联网只用于当前发送，不发旧对话，也不挤掉后续普通问答", async () => {
+  test("侧栏联网持续开启，连发不带旧对话，重开保留，手动关闭恢复普通发送", async () => {
     const mock = createBrowserMock({
       sessions: [createOngoingSession()],
       settings: { baseUrl: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-flash" },
     });
     setTestGlobal("browser", mock.browser);
-    render(<SidePanelApp />);
-    const toggle = await screen.findByRole("checkbox", { name: "联网查证（本次）" }) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    const input = await screen.findByPlaceholderText(/输入追问、黑话术语或指令/);
-    fireEvent.change(input, { target: { value: "请查最新官方说明" } });
+    const view = render(<SidePanelApp />);
+    const toggle = await screen.findByRole("button", { name: /^联网查证$/ }) as HTMLButtonElement;
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole("button", { name: "发送" }));
-    const request = await waitFor(() => {
-      const request = mock.sentMessages.find((item) => item.action === MESSAGE_TYPES.TRANSLATE);
-      expect(request).toBeDefined();
-      return request;
-    });
-    expect(request).toMatchObject({ webCheck: true, text: "请查最新官方说明" });
-    expect(request.messages).toBeUndefined();
-    expect(request.autoGenUi).toBeUndefined();
-    expect(toggle.checked).toBe(false);
-    act(() => mock.emitRuntimeMessage({
-      action: MESSAGE_TYPES.UPDATE_SIDEPANEL_TRANSLATION, requestId: request.requestId,
-      sessionId: request.sessionId, content: "查证完成", done: true,
-    }));
-    await screen.findByText("查证完成");
-    fireEvent.change(input, { target: { value: "普通追问一下" } });
-    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
+    const input = await screen.findByPlaceholderText(/输入追问、黑话术语或指令/);
+
+    for (const [index, question] of ["请查最新官方说明", "再查一条资料"].entries()) {
+      fireEvent.change(input, { target: { value: question } });
+      fireEvent.click(screen.getByRole("button", { name: /^发送$/ }));
+      const request = await waitFor(() => {
+        const requests = mock.sentMessages.filter((item) => item.action === MESSAGE_TYPES.TRANSLATE);
+        expect(requests).toHaveLength(index + 1);
+        return requests[index];
+      });
+      expect(request).toMatchObject({ webCheck: true, text: question });
+      expect(request.messages).toBeUndefined();
+      expect(request.autoGenUi).toBeUndefined();
+      expect(toggle.getAttribute("aria-pressed")).toBe("true");
+      act(() => mock.emitRuntimeMessage({
+        action: MESSAGE_TYPES.UPDATE_SIDEPANEL_TRANSLATION, requestId: request.requestId,
+        sessionId: request.sessionId, content: `查证完成 ${index}`, done: true,
+      }));
+      await screen.findByText(`查证完成 ${index}`);
+    }
+
+    view.unmount();
+    render(<SidePanelApp />);
+    const restored = await screen.findByRole("button", { name: /^联网查证$/ });
+    await waitFor(() => expect(restored.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(restored);
+    await waitFor(() => expect(restored.getAttribute("aria-pressed")).toBe("false"));
+    fireEvent.change(await screen.findByPlaceholderText(/输入追问、黑话术语或指令/), { target: { value: "普通追问一下" } });
+    fireEvent.click(screen.getByRole("button", { name: /^发送$/ }));
     await waitFor(() => {
-      const followup = mock.sentMessages.filter((item) => item.action === MESSAGE_TYPES.TRANSLATE).at(-1);
-      expect(followup?.messages?.at(-1)?.content).toBe("普通追问一下");
-      expect(followup?.webCheck).toBeUndefined();
+      const requests = mock.sentMessages.filter((item) => item.action === MESSAGE_TYPES.TRANSLATE);
+      expect(requests).toHaveLength(3);
+      expect(requests[2]?.messages?.at(-1)?.content).toBe("普通追问一下");
+      expect(requests[2]?.webCheck).toBeUndefined();
     });
   });
 

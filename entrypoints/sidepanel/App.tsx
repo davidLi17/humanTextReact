@@ -169,6 +169,7 @@ import {
   Thunderbolt,
   Brain,
   LinkOne,
+  Earth,
   Topic,
   BookOne,
   Tips,
@@ -212,6 +213,7 @@ import {
   type WebReadingProgressWriteResult,
 } from "./webReadingProgressStorage";
 
+const SIDEPANEL_WEB_CHECK_KEY = "sidepanel_web_check_enabled";
 const logger = createLogger("sidepanel-app", "💬");
 
 interface PendingSidepanelEnvelope {
@@ -311,8 +313,28 @@ export default function SidePanelApp() {
   const [copySuccessId, setCopySuccessId] = useState<string | null>(null);
   const [copyAllSuccess, setCopyAllSuccess] = useState<boolean>(false);
   const [webAvailable, setWebAvailable] = useState(false);
-  const [webCheckSession, setWebCheckSession] = useState<string>();
-  useEffect(() => setWebCheckSession(undefined), [activeSessionId]);
+  const [webCheckEnabled, setWebCheckEnabled] = useState<boolean>();
+  const [isSavingWebCheck, setIsSavingWebCheck] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let observedChange = false;
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== "local" || !Object.hasOwn(changes, SIDEPANEL_WEB_CHECK_KEY)) return;
+      observedChange = true;
+      setWebCheckEnabled(changes[SIDEPANEL_WEB_CHECK_KEY].newValue === true);
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    void browser.storage.local.get(SIDEPANEL_WEB_CHECK_KEY).then((storage) => {
+      if (active && !observedChange) setWebCheckEnabled(storage[SIDEPANEL_WEB_CHECK_KEY] === true);
+    }).catch((error) => {
+      logger.error("读取侧栏联网查证开关失败:", error);
+      if (active && !observedChange) setWebCheckEnabled(false);
+    });
+    return () => {
+      active = false;
+      browser.storage.onChanged.removeListener(onChanged);
+    };
+  }, []);
   const [thinkingEnabled, setThinkingEnabled] = useState<boolean>(false);
   const [showDrawer, setShowDrawer] = useState<boolean>(false);
   const [showExportMenu, setShowExportMenu] = useState<boolean>(false);
@@ -802,7 +824,6 @@ export default function SidePanelApp() {
     const unsubscribe = SettingsUtils.onSettingsChanged((newSettings) => {
       const supported = canUseDeepSeekWeb(newSettings);
       setWebAvailable(supported);
-      if (!supported) setWebCheckSession(undefined);
       requestSettingsRef.current = {
         systemPrompt: newSettings.promptTemplate ?? requestSettingsRef.current.systemPrompt,
         prismMode: newSettings.prismModeEnabled ?? requestSettingsRef.current.prismMode,
@@ -2232,7 +2253,7 @@ export default function SidePanelApp() {
     );
     if (!currentSession || !text.trim()) return false;
     if (options.webCheck && imagesToSend?.length) {
-      showToast("联网查证仅支持文字，请先移除图片");
+      showToast("联网查证仅支持文字，请移除图片或关闭联网查证");
       return false;
     }
     // Do not even put history, DOM snapshots, quoted text or glossary entries on this request.
@@ -2406,13 +2427,28 @@ export default function SidePanelApp() {
     }
   };
 
+  const toggleWebCheck = async () => {
+    if (webCheckEnabled === undefined || isSavingWebCheck) return;
+    const next = !webCheckEnabled;
+    setIsSavingWebCheck(true);
+    try {
+      await browser.storage.local.set({ [SIDEPANEL_WEB_CHECK_KEY]: next });
+      setWebCheckEnabled(next);
+    } catch (error) {
+      logger.error("保存侧栏联网查证开关失败:", error);
+      showToast("联网查证开关未保存，请重试");
+    } finally {
+      setIsSavingWebCheck(false);
+    }
+  };
+
   // 发送常规消息或进入排队队列（忙碌态允许排队）
   const handleSendMessage = async (textToSend?: string) => {
     if (manualDispatchRef.current) return;
     const text = (textToSend ?? inputText).trim();
     if (!text || isExtractingPage || !activeSession) return;
-    const useWeb = textToSend === undefined && webAvailable && webCheckSession === activeSession.id;
-    if (useWeb && images?.length) { showToast("联网查证仅支持文字，请先移除图片"); return; }
+    const useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true;
+    if (useWeb && images?.length) { showToast("联网查证仅支持文字，请移除图片或关闭联网查证"); return; }
 
     // 忙碌态允许排队：当正在流式输出时，将问题存入 promptQueue（先进先出队列）
     if (isStreaming) {
@@ -2435,7 +2471,6 @@ export default function SidePanelApp() {
         webCheck: useWeb || undefined,
         createdAt: Date.now(),
       };
-      if (useWeb) setWebCheckSession(undefined);
       setPromptQueue((prev) => [...prev, queuedItem]);
       queueBlockedSessionIdRef.current = null;
       setQueueBlocked(false);
@@ -2454,7 +2489,6 @@ export default function SidePanelApp() {
     const contextToSend = pendingSelectionContext;
     const accepted = executeSendMessage(text, imagesToSend, contextToSend, { webCheck: useWeb });
     if (!accepted) return;
-    if (useWeb) setWebCheckSession(undefined);
     setInputText("");
     setActiveQuotedText(null);
     setImages([]);
@@ -2476,7 +2510,7 @@ export default function SidePanelApp() {
     let targetImages = images;
     let targetContext = pendingSelectionContext;
     let queuedId: string | undefined;
-    let useWeb = textToSend === undefined && webAvailable && webCheckSession === activeSession.id;
+    let useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true;
 
     // 如果输入框没有新文字，但队列中有排队项，直接取队首
     if (!targetText && promptQueue.length > 0) {
@@ -2492,7 +2526,7 @@ export default function SidePanelApp() {
     }
 
     if (!targetText) return;
-    if (useWeb && targetImages?.length) { showToast("联网查证仅支持文字，请先移除图片"); return; }
+    if (useWeb && targetImages?.length) { showToast("联网查证仅支持文字，请移除图片或关闭联网查证"); return; }
 
     const sessionId = activeSessionIdRef.current;
     const prepared = useWeb ? { payload: [{ role: "user" as const, content: targetText }] } : prepareRegularRequest(
@@ -2518,7 +2552,6 @@ export default function SidePanelApp() {
       { allowDuringManualDispatch: true, webCheck: useWeb }
     );
     if (!accepted) return;
-    if (useWeb && !queuedId) setWebCheckSession(undefined);
     queueBlockedSessionIdRef.current = null;
     setQueueBlocked(false);
     if (queuedId) {
@@ -4840,17 +4873,25 @@ export default function SidePanelApp() {
               <div className="input-controls-bar">
                 <div className="input-tip-left">
                   {webAvailable && activeSession && (
-                    <label title="仅本次。只发送输入框文字给 DeepSeek，不附带对话历史、选区段落或网页地址。">
-                      <input type="checkbox" checked={webCheckSession === activeSession.id}
-                        disabled={Boolean(images?.length)}
-                        onChange={(event) => setWebCheckSession(event.target.checked ? activeSession.id : undefined)} /> 联网查证（本次）
-                    </label>
+                    <button
+                      type="button"
+                      className="sidepanel-web-check-toggle"
+                      aria-pressed={webCheckEnabled === true}
+                      disabled={webCheckEnabled === undefined || isSavingWebCheck}
+                      title={webCheckEnabled
+                        ? "联网查证已开启，点击关闭。仅发送本次输入的文字，不带历史和网页上下文。"
+                        : "点击持续开启联网查证，仅支持文字提问。"}
+                      onClick={() => void toggleWebCheck()}
+                    >
+                      <Earth theme="outline" size="14" aria-hidden="true" />
+                      <span>联网查证</span>
+                    </button>
                   )}
                   {inputText.trim() && (
                     <button
                       type="button"
                       className="clear-input-btn"
-                      onClick={() => { setWebCheckSession(undefined); handleClearQuote(); }}
+                      onClick={handleClearQuote}
                     >
                       <Clear theme="outline" size="14" />
                       <span>清空</span>

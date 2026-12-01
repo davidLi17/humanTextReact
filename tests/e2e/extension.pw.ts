@@ -2013,10 +2013,39 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
   await expect(popupWeb).not.toBeChecked();
   const sidepanel = await harness.context.newPage();
   await sidepanel.goto(`${origin}/sidepanel.html`);
-  await sidepanel.getByPlaceholder(/输入追问、黑话术语或指令/).fill("查一下另一个词");
-  await sidepanel.getByRole("checkbox", { name: "联网查证（本次）" }).check();
+  const sidepanelWeb = sidepanel.getByRole("button", { name: "联网查证", exact: true });
+  const composer = sidepanel.getByPlaceholder(/输入追问、黑话术语或指令/);
+  const theme = async (name: "浅色" | "深色", value: "light" | "dark") => {
+    await sidepanel.getByRole("button", { name: /切换外观/ }).click();
+    await sidepanel.getByRole("menuitemradio", { name }).click();
+    await expect(sidepanel.locator("html")).toHaveAttribute("data-theme", value);
+  };
+  await expect(sidepanelWeb).toHaveAttribute("aria-pressed", "false");
+  await theme("浅色", "light");
+  await sidepanelWeb.click();
+  await expect(sidepanelWeb).toHaveAttribute("aria-pressed", "true");
+  await expect(sidepanelWeb).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  for (const text of ["查一下另一个词", "继续查最新资料"]) {
+    await composer.fill(text);
+    await sidepanel.getByRole("button", { name: "发送", exact: true }).click();
+    await expect(sidepanel.getByRole("link", { name: "source.example.com" }).last()).toBeVisible();
+    await expect(sidepanel.getByRole("button", { name: "停止生成" })).toHaveCount(0);
+    await expect(sidepanelWeb).toHaveAttribute("aria-pressed", "true");
+  }
+  await sidepanel.getByTitle("新建对话").click();
+  await expect(sidepanel.getByRole("link", { name: "source.example.com" })).toHaveCount(0);
+  await sidepanel.reload();
+  await expect(sidepanelWeb).toHaveAttribute("aria-pressed", "true");
+  await theme("深色", "dark");
+  await expect(sidepanelWeb).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await sidepanelWeb.click();
+  await expect(sidepanelWeb).toHaveAttribute("aria-pressed", "false");
+  await sidepanel.mouse.move(1, 1);
+  await expect(sidepanelWeb).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await composer.fill("不联网的普通提问");
   await sidepanel.getByRole("button", { name: "发送", exact: true }).click();
-  await expect(sidepanel.getByRole("link", { name: "source.example.com" })).toBeVisible();
+  await expect(sidepanel.getByText("测试解释", { exact: true })).toBeVisible();
+  await expect(sidepanel.getByRole("link", { name: "source.example.com" })).toHaveCount(0);
   const options = await harness.context.newPage();
   await options.goto(`${origin}/options.html`);
   const globalToggle = options.getByRole("checkbox", { name: "划词时联网查证" });
@@ -2029,11 +2058,16 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
   await article.getByRole("button", { name: "浮窗翻译" }).click();
   await expect(article.getByRole("link", { name: "source.example.com" })).toBeVisible();
   const requests = await worker.evaluate(() => (globalThis as any).webCheckRequests);
-  expect(requests).toHaveLength(3);
+  expect(requests).toHaveLength(5);
   expect(requests[0].tools).toEqual([{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }]);
-  expect(requests[1].messages.at(-1).content).toBe("查一下另一个词");
-  expect(requests[2].messages.at(-1).content).toBe(SELECTED_TEXT);
-  expect(requests[2].tools).toEqual([{ type: "deepseek_web_search" }]);
+  for (const [index, text] of ["查一下另一个词", "继续查最新资料"].entries()) {
+    expect(requests[index + 1].messages.filter((message: any) => message.role === "user")).toEqual([{ role: "user", content: text }]);
+    expect(requests[index + 1].tools).toEqual([{ type: "deepseek_web_search" }]);
+  }
+  expect(requests[3].messages.at(-1).content).toBe("不联网的普通提问");
+  expect(requests[3].tools?.some((tool: any) => tool.type === "deepseek_web_search") ?? false).toBe(false);
+  expect(requests[4].messages.at(-1).content).toBe(SELECTED_TEXT);
+  expect(requests[4].tools).toEqual([{ type: "deepseek_web_search" }]);
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 
