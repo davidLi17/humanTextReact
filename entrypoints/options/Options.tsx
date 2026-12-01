@@ -20,6 +20,7 @@ import type {
   DiagnosticSessionState,
 } from "@/entrypoints/shared/logger/types";
 import { getApiOrigin, SettingsUtils } from "@/entrypoints/shared/settingsUtils";
+import { DEFAULT_RECAP_PROMPT, MAX_RECAP_PROMPT_CHARS } from "@/entrypoints/shared/recapPrompt";
 import { FontScaleControl } from "@/entrypoints/shared/FontScaleControl";
 import { useFontScale } from "@/entrypoints/shared/useFontScale";
 import { useGenUiFeature } from "@/entrypoints/sidepanel/genui/useGenUiRequest";
@@ -62,6 +63,7 @@ interface Settings {
   model: string;
   temperature: number;
   promptTemplate: string;
+  recapPromptTemplate?: string;
   thinkingEnabled: boolean;
   showSelectionToolbar: boolean;
   contextualSelectionEnabled: boolean;
@@ -1080,7 +1082,7 @@ function Options() {
               <div className="section-header">
                 <h2>提示词设置</h2>
                 <p className="section-desc">
-                  定制 AI 的人话翻译风格、解释方式与受众表达要求
+                  分别配置普通解释和侧栏回顾使用的提示词
                 </p>
               </div>
 
@@ -1098,6 +1100,33 @@ function Options() {
                 <div className="setting-hint">
                   提示词将作为系统指令发送给 AI，待翻译文本会自动作为用户消息发送，无需填写占位符。
                 </div>
+              </div>
+
+              <div className="setting-item">
+                <label htmlFor="recapPromptTemplate">回顾对话主线提示词</label>
+                <textarea
+                  id="recapPromptTemplate"
+                  value={settings.recapPromptTemplate ?? DEFAULT_RECAP_PROMPT}
+                  onChange={(event) =>
+                    handleInputChange("recapPromptTemplate", event.target.value)
+                  }
+                  aria-describedby="recapPromptHint"
+                  maxLength={MAX_RECAP_PROMPT_CHARS}
+                  rows={8}
+                />
+                <div className="setting-hint" id="recapPromptHint">
+                  修改后自动保存在本机。点侧栏「回顾对话主线」，就用这份提示词回顾当前对话。留空时使用默认提示词。
+                </div>
+                <button
+                  type="button"
+                  className="diagnostic-btn secondary"
+                  onClick={() => {
+                    handleInputChange("recapPromptTemplate", DEFAULT_RECAP_PROMPT);
+                    void flushAutoSave();
+                  }}
+                >
+                  恢复默认回顾提示词
+                </button>
               </div>
             </section>
           </>

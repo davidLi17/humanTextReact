@@ -6,6 +6,8 @@ import {
   prepareConversationRecapRequest,
 } from "../../entrypoints/shared/conversationRecap";
 
+import { DEFAULT_RECAP_PROMPT, MAX_RECAP_PROMPT_CHARS } from "../../entrypoints/shared/recapPrompt";
+
 function message(
   id: string,
   role: ChatMessage["role"],
@@ -69,9 +71,12 @@ describe("对话主线回顾请求", () => {
     const system = String(prepared.messages[0].content);
     const user = String(prepared.messages[1].content);
     expect(system).toContain("【对话主线回顾任务 v1】");
-    expect(system).toContain("## 当前目标");
-    expect(system).toContain("用户已确认：");
-    expect(system).toContain("助手建议：");
+    expect(system.endsWith(DEFAULT_RECAP_PROMPT)).toBe(true);
+    expect(system).toContain("## 1. 对话主线");
+    expect(system).toContain("## 2. 对我最重要的信息");
+    expect(system).toContain("## 3. 踩坑与经验");
+    expect(system).toContain("不得声称已经检查或保存记忆");
+    expect(system).not.toContain("## 当前目标");
     expect(user).toContain("【覆盖信息】");
     expect(user).toContain("【起始参照】");
     expect(user).toContain("【本次覆盖的当前会话文字】");
@@ -90,6 +95,25 @@ describe("对话主线回顾请求", () => {
     expect(prepared.meta.totalMessageCount).toBe(5);
     expect(prepared.meta.coveredMessageCount).toBe(5);
     expect(prepared.meta.sourceMessageIds).toEqual(["m1", "m2", "page", "image", "m3"]);
+  });
+
+  test("自定义要求原样生效，留空或超长时回到默认，重试沿用当时的提示词", () => {
+    const history = [message("m1", "user", "目标")];
+    const custom = "# 我的回顾\n只写两条结论。";
+    const first = prepareConversationRecapRequest(history, undefined, custom);
+    if (!first.success) throw new Error(first.error);
+    expect(String(first.messages[0].content).endsWith(custom)).toBe(true);
+    expect(first.meta.promptTemplate).toBe(custom);
+    expect(prepareConversationRecapRequest(history, first.meta, "新配置")).toEqual(first);
+    for (const invalid of [" ", "x".repeat(MAX_RECAP_PROMPT_CHARS + 1)]) {
+      const fallback = prepareConversationRecapRequest(history, undefined, invalid);
+      if (!fallback.success) throw new Error(fallback.error);
+      expect(fallback.meta.promptTemplate).toBe(DEFAULT_RECAP_PROMPT);
+    }
+    const { promptTemplate: _snapshot, ...legacyMeta } = first.meta;
+    const legacy = prepareConversationRecapRequest(history, legacyMeta);
+    if (!legacy.success) throw new Error(legacy.error);
+    expect(String(legacy.messages[0].content)).toContain("## 当前目标");
   });
 
   test("长会话保留最早用户目标和最近窗口，并报告覆盖与裁切", () => {

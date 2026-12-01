@@ -366,6 +366,7 @@ export default function SidePanelApp() {
   const manualDispatchRef = useRef(false);
   const requestSettingsRef = useRef<{
     systemPrompt: string;
+    recapPromptTemplate?: string;
     prismMode: boolean;
   }>({
     systemPrompt: DEFAULT_SETTINGS.promptTemplate,
@@ -807,6 +808,7 @@ export default function SidePanelApp() {
         setWebAvailable(canUseDeepSeekWeb(settings));
         requestSettingsRef.current = {
           systemPrompt: settings.promptTemplate,
+          recapPromptTemplate: settings.recapPromptTemplate,
           prismMode: settings.prismModeEnabled,
         };
         if (settings.theme) {
@@ -826,6 +828,7 @@ export default function SidePanelApp() {
       setWebAvailable(supported);
       requestSettingsRef.current = {
         systemPrompt: newSettings.promptTemplate ?? requestSettingsRef.current.systemPrompt,
+        recapPromptTemplate: newSettings.recapPromptTemplate,
         prismMode: newSettings.prismModeEnabled ?? requestSettingsRef.current.prismMode,
       };
       if (newSettings.theme) {
@@ -2200,7 +2203,9 @@ export default function SidePanelApp() {
       setIsConversationRecapRequesting(false);
     };
     const prepared = prepareConversationRecapRequest(
-      currentSession.messages
+      currentSession.messages,
+      undefined,
+      requestSettingsRef.current.recapPromptTemplate
     );
     if (!prepared.success) {
       setExtractError(prepared.error);

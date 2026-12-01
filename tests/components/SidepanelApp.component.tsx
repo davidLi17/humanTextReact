@@ -2128,7 +2128,7 @@ describe("Sidepanel App 真实 React 交互", () => {
     expect(retryRequest.messages.at(-1).content).toContain("需要补讲的原回答");
   });
 
-  test("回顾对话主线只发送当前会话，保留冻结范围并在刷新后恢复四节结果", async () => {
+  test("回顾对话主线只发送当前会话，保留冻结范围并在刷新后恢复结果", async () => {
     const pageCard = createAttachedPageMessage("回顾网页正文绝不能重复进入专用总结请求");
     pageCard.pageMeta.title = "回顾来源网页标题";
     const currentSession = {
@@ -2193,7 +2193,7 @@ describe("Sidepanel App 真实 React 交互", () => {
     expect(request.prismMode).toBe(false);
     expect(request.bypassJargonVault).toBe(true);
     expect(request.messages).toHaveLength(2);
-    expect(request.messages[0].content).toContain("【对话主线回顾任务 v1】");
+    expect(request.messages[0].content).toContain("## 3. 踩坑与经验");
     expect(request.messages[1].content).toContain("【覆盖信息】");
     expect(request.messages[1].content).toContain("【本次覆盖的当前会话文字】");
     const requestText = JSON.stringify(request.messages);

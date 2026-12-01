@@ -161,17 +161,16 @@ async function startFixtureServer(): Promise<LocalFixtureServer> {
       const content = body.messages?.[0]?.content?.includes("把用户明确提供的项目进度素材")
         ? "周五可演示 A，B 的联调安排待确认。"
         : serialized.includes("【对话主线回顾任务 v1】")
-        ? [
-            "## 当前目标",
+        ? serialized.includes("仅列出我需要跟进的两件事。")
+          ? "这是按自定义提示词生成的回顾。"
+          : [
+            "## 对话主线",
             "让本周交付按时完成。",
             "",
-            "## 已确认结论",
+            "## 对我最重要的信息",
             "责任边界需要明确。",
             "",
-            "## 未解决问题",
-            "验收时间尚未确定。",
-            "",
-            "## 下一步",
+            "## 踩坑与经验",
             "今天确认验收时间并同步负责人。",
           ].join("\n")
         : serialized.includes("human-text-evidence:v1")
@@ -780,10 +779,11 @@ test("按目标提取只用冻结选段，依据可核对且刷新后恢复", as
     restoredSidepanel.getByRole("button", { name: `查看第 ${segmentCount} 段原文` })
   ).toBeVisible();
   expect(await readSessions(restoredSidepanel)).toEqual(stored);
+
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 
-test("回顾对话主线只请求当前会话，四节结果和覆盖范围刷新后恢复", async ({ harness }, testInfo) => {
+test("回顾一键发送默认或自定义提示词，只请求当前会话", async ({ harness }, testInfo) => {
   const sidepanel = await harness.context.newPage();
   await sidepanel.goto(`chrome-extension://${harness.extensionId}/options.html`);
   const now = Date.now();
@@ -868,10 +868,9 @@ test("回顾对话主线只请求当前会话，四节结果和覆盖范围刷�
   const recapButton = sidepanel.getByRole("button", { name: "回顾对话主线" });
   await expect(recapButton).toBeVisible();
   await recapButton.click();
-  await expect(sidepanel.getByText("当前目标", { exact: true })).toBeVisible();
-  await expect(sidepanel.getByText("已确认结论", { exact: true })).toBeVisible();
-  await expect(sidepanel.getByText("未解决问题", { exact: true })).toBeVisible();
-  await expect(sidepanel.getByText("下一步", { exact: true })).toBeVisible();
+  await expect(sidepanel.getByText("对话主线", { exact: true })).toBeVisible();
+  await expect(sidepanel.getByText("对我最重要的信息", { exact: true })).toBeVisible();
+  await expect(sidepanel.getByText("踩坑与经验", { exact: true })).toBeVisible();
   await expect(sidepanel.locator(".conversation-recap-scope")).toHaveText(
     /本次覆盖\s*4\/4\s*条消息/
   );
@@ -936,6 +935,29 @@ test("回顾对话主线只请求当前会话，四节结果和覆盖范围刷�
     /本次覆盖\s*4\/4\s*条消息/
   );
   expect(await readSessions(restoredSidepanel)).toEqual(stored);
+
+  // Leave the sidebar open: saved settings should apply on the next click.
+  const settings = await harness.context.newPage();
+  await settings.goto(`chrome-extension://${harness.extensionId}/options.html`);
+  const field = settings.getByLabel("回顾对话主线提示词");
+  await expect(field).toHaveValue(/^# ReCap/);
+  const custom = "仅列出我需要跟进的两件事。";
+  await field.fill(custom);
+  await expect(settings.getByRole("button", { name: "已保存", exact: true })).toBeVisible();
+  await settings.reload();
+  await expect(field).toHaveValue(custom);
+  const restoredRecapButton = restoredSidepanel.getByRole("button", { name: "回顾对话主线" });
+  await restoredRecapButton.click();
+  await expect(restoredSidepanel.getByText("这是按自定义提示词生成的回顾。")).toBeVisible();
+  expect(harness.server.modelRequests[1].body.messages[0].content.endsWith(custom)).toBe(true);
+  expect(JSON.stringify(harness.server.modelRequests[1].body.messages)).not.toContain("另一会话绝不进入当前回顾请求");
+
+  await settings.getByRole("button", { name: "恢复默认回顾提示词" }).click();
+  await expect(settings.getByRole("button", { name: "已保存", exact: true })).toBeVisible();
+  await expect(field).toHaveValue(/^# ReCap/);
+  await restoredRecapButton.click();
+  await expect.poll(() => harness.server.modelRequests.length).toBe(3);
+  expect(harness.server.modelRequests[2].body.messages[0].content).toContain("## 3. 踩坑与经验");
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 

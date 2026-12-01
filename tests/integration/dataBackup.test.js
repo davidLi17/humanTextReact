@@ -157,7 +157,7 @@ describe("纯函数：createBackupEnvelope / sanitizeSettingsForBackup / 命名�
     expect(sanitized.theme).toBe("dark");
     expect(Object.keys(sanitized).sort()).toEqual(
       Object.keys(DEFAULT_SETTINGS)
-        .filter((key) => key !== "apiKey" && key !== "selectionWebCheck")
+        .filter((key) => key !== "apiKey" && key !== "selectionWebCheck" && key !== "recapPromptTemplate")
         .sort()
     );
   });

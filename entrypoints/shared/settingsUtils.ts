@@ -1,6 +1,7 @@
 import { defaults } from "lodash-es";
 import { DEFAULT_SETTINGS, LogLevel, ThemeMode } from "./constants";
 import { createLogger } from "./logger";
+import { resolveRecapPrompt } from "./recapPrompt";
 import { normalizeFontScalePercent } from "./fontScale";
 
 const logger = createLogger("shared-settings-utils", "⚙️");
@@ -14,6 +15,7 @@ export interface UserSettings {
   model: string;
   temperature: number;
   promptTemplate: string;
+  recapPromptTemplate?: string;
   apiKey: string;
   thinkingEnabled: boolean;
   showSelectionToolbar: boolean;
@@ -69,6 +71,7 @@ function normalizeSettings(
     model: settings.model ?? DEFAULT_SETTINGS.model,
     temperature: settings.temperature ?? DEFAULT_SETTINGS.temperature,
     promptTemplate: settings.promptTemplate ?? DEFAULT_SETTINGS.promptTemplate,
+    recapPromptTemplate: resolveRecapPrompt(settings.recapPromptTemplate),
     apiKey: settings.apiKey ?? DEFAULT_SETTINGS.apiKey,
     thinkingEnabled:
       settings.thinkingEnabled ?? DEFAULT_SETTINGS.thinkingEnabled,
@@ -200,6 +203,7 @@ export class SettingsUtils {
 
         bindSavedCredential(resolved, localSettings, syncSettings);
         resolved.selectionWebCheck = localSettings?.selectionWebCheck === true;
+        resolved.recapPromptTemplate = localSettings?.recapPromptTemplate;
 
         const normalized = normalizeSettings(resolved as UserSettings);
         return this.withStoredFontScale(browserAPI, normalized);
@@ -220,7 +224,7 @@ export class SettingsUtils {
   private static async getSettingsLegacyFormat(
     browserAPI: any
   ): Promise<UserSettings> {
-    const keys = Object.keys(DEFAULT_SETTINGS).filter((key) => key !== "selectionWebCheck");
+    const keys = Object.keys(DEFAULT_SETTINGS).filter((key) => key !== "selectionWebCheck" && key !== "recapPromptTemplate");
 
     let syncSettings: Record<string, any> = {};
     let localSettings: Record<string, any> = {};
@@ -377,6 +381,7 @@ export class SettingsUtils {
       }
       bindSavedCredential(existing, existingLocal, existingSync);
       existing.selectionWebCheck = existingLocal.selectionWebCheck === true;
+      existing.recapPromptTemplate = existingLocal.recapPromptTemplate;
 
       const now = Date.now();
       const merged = defaults(
@@ -397,6 +402,7 @@ export class SettingsUtils {
       merged.fontScalePercent = normalizeFontScalePercent(
         merged.fontScalePercent
       );
+      merged.recapPromptTemplate = resolveRecapPrompt(merged.recapPromptTemplate);
       merged.updatedAt = now;
 
       // 1. 本地存储：完整配置，包含敏感 apiKey 与当前时间戳，作为本机第一权威
@@ -406,6 +412,7 @@ export class SettingsUtils {
       const syncSettings: Record<string, any> = { ...merged };
       delete syncSettings.apiKey;
       delete syncSettings.selectionWebCheck;
+      delete syncSettings.recapPromptTemplate;
 
       const [syncResult, localResult] = await Promise.allSettled([
         (async () => {
@@ -425,7 +432,8 @@ export class SettingsUtils {
       if (localResult.status === "rejected" &&
           (syncResult.status === "rejected" ||
            Object.prototype.hasOwnProperty.call(newSettings, "apiKey") ||
-           Object.prototype.hasOwnProperty.call(newSettings, "selectionWebCheck"))) {
+           Object.prototype.hasOwnProperty.call(newSettings, "selectionWebCheck") ||
+           Object.prototype.hasOwnProperty.call(newSettings, "recapPromptTemplate"))) {
         // Sync never persists a key or its deletion; it cannot stand in for local.
         throw localResult.reason;
       }

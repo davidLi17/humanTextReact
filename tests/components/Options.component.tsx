@@ -144,6 +144,25 @@ afterEach(() => {
 });
 
 describe("Options 设置页面组件级交互与逻辑增强", () => {
+  test("回顾提示词默认可见，可自动保存到本机并恢复默认", async () => {
+    const mock = createBrowserMock();
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    render(<Options />);
+    await screen.findByDisplayValue("sk-initial-key");
+    const field = screen.getByLabelText("回顾对话主线提示词") as HTMLTextAreaElement;
+    const preset = field.value;
+    expect(preset).toMatch(/^# ReCap/);
+    fireEvent.change(field, { target: { value: "只回顾已经确认的决定。" } });
+    await waitFor(() =>
+      expect((mock.localStore.settings as any).recapPromptTemplate).toBe("只回顾已经确认的决定。")
+    );
+    expect((mock.syncStore.settings as any).recapPromptTemplate).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认回顾提示词" }));
+    await waitFor(() => expect((mock.localStore.settings as any).recapPromptTemplate).toBe(preset));
+    expect(field.value).toBe(preset);
+  });
+
   test("划词联网默认关闭，开启后只保存在本机", async () => {
     const mock = createBrowserMock();
     setTestGlobal("browser", mock.browser);

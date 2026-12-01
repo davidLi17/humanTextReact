@@ -2,6 +2,7 @@
  * 全局共享常量定义
  * 所有模块统一使用此文件中的常量
  */
+import { DEFAULT_RECAP_PROMPT } from "../recapPrompt";
 import { DEFAULT_FONT_SCALE_PERCENT } from "../fontScale";
 
 /**
@@ -70,6 +71,7 @@ export const DEFAULT_SETTINGS = {
   baseUrl: "https://api.deepseek.com/v1/chat/completions",
   model: "deepseek-flash",
   temperature: 0.7,
+  recapPromptTemplate: DEFAULT_RECAP_PROMPT,
   // 注意：promptTemplate 会被**原样**作为 system message 发送，代码里没有任何
   // 占位符替换逻辑。用户正文走独立的 user message，因此这里不要写 {text} 之类
   // 的占位符，否则会作为字面量发给模型。
