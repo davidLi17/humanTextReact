@@ -1997,7 +1997,7 @@ for (const { name, url, response, composer, slate } of nativeFollowUpFixtures) {
     const page = await harness.context.newPage();
     await page.goto(url);
     const toolbar = page.getByRole("toolbar", { name: "人话翻译快捷操作" });
-    const quote = toolbar.getByRole("button", { name: "引用追问" });
+    const quote = toolbar.getByRole("button", { name: "追问" });
     async function select(selector: string) {
       await page.locator(selector).evaluate((element) => {
         const selection = window.getSelection()!;

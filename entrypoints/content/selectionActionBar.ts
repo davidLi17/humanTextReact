@@ -509,7 +509,7 @@ export class SelectionActionBar {
       <span class="translator-native-follow-up" style="display:none;align-items:center;gap:3px">
         <span class="translator-action-divider" aria-hidden="true"></span>
         <button type="button" class="translator-action-btn translator-action-btn-native"
-          title="把选中文字加入当前对话的输入框，不自动发送">引用追问</button>
+          title="把选中文字加入当前对话的输入框，不自动发送">追问</button>
       </span>
     `;
 
