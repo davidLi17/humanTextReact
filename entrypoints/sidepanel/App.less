@@ -1,6 +1,7 @@
 :root {
   --ht-font-scale: 1;
   --color-primary: #6366f1;
+  --color-web-check-active: #4338ca;
   --color-primary-light: rgba(99, 102, 241, 0.12);
   --color-bg-primary: #ffffff;
   --color-bg-secondary: #f9fafb;
@@ -15,6 +16,7 @@
 
 [data-theme="dark"] {
   --color-primary: #818cf8;
+  --color-web-check-active: #c7d2fe;
   --color-primary-light: rgba(129, 140, 248, 0.16);
   --color-bg-primary: #18181b;
   --color-bg-secondary: #27272a;
@@ -2138,9 +2140,9 @@
         }
 
         &[aria-pressed="true"] {
-          border-color: var(--color-primary);
+          border-color: var(--color-web-check-active);
           background: var(--color-primary-light);
-          color: var(--color-primary);
+          color: var(--color-web-check-active);
           font-weight: 600;
         }
 
