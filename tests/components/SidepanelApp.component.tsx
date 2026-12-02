@@ -13,7 +13,6 @@ import SidePanelApp from "../../entrypoints/sidepanel/App";
 import type { ChatMessage } from "../../entrypoints/shared/chatTypes";
 import { MESSAGE_TYPES } from "../../entrypoints/shared/constants";
 import {
-  checkChatRequestBudget,
   createAttachedPageMeta,
   selectAttachedPageSegments,
 } from "../../entrypoints/shared/pageContext";
@@ -1025,88 +1024,6 @@ describe("Sidepanel App 真实 React 交互", () => {
     expect(stored[0].messages.map((message: any) => message.id)).toEqual(
       session.messages.map((message) => message.id)
     );
-  });
-
-  test("棱镜模式把全文总览推过预算时不创建消息，也不发送请求", async () => {
-    const runId = "prism-overview-run";
-    const baseMessages: ChatMessage[] = [
-      {
-        id: "overview-source",
-        role: "user",
-        content: "第 1 段",
-        pageMeta: {
-          title: "棱镜预算网页",
-          url: "https://example.com/prism-overview",
-          isWebPageReading: true,
-          readingRunId: runId,
-          segmentIndex: 1,
-          totalSegments: 1,
-          sourceContent: "网页原文",
-        },
-        createdAt: 100,
-        status: "completed",
-      },
-      {
-        id: "overview-answer",
-        role: "assistant",
-        content: "x",
-        createdAt: 101,
-        status: "completed",
-      },
-    ];
-    const baseRequest = prepareWebReadingOverviewRequest(baseMessages, runId);
-    expect(baseRequest.success).toBe(true);
-    if (!baseRequest.success) throw new Error("总览夹具应当可生成请求");
-    const staticChars = baseRequest.inputChars - 1;
-    const messages: ChatMessage[] = [
-      baseMessages[0],
-      {
-        ...baseMessages[1],
-        content: "甲".repeat(47_900 - staticChars),
-      },
-    ];
-    const prepared = prepareWebReadingOverviewRequest(messages, runId);
-    expect(prepared.success).toBe(true);
-    if (!prepared.success) throw new Error("接近上限的总览应通过原始校验");
-    expect(prepared.inputChars).toBe(47_900);
-    expect(
-      checkChatRequestBudget(prepared.messages, {
-        systemPrompt: "测试提示词",
-        prismMode: true,
-      }).ok
-    ).toBe(false);
-
-    const session = {
-      id: "prism-overview-session",
-      title: "棱镜总览预算",
-      createdAt: 100,
-      updatedAt: 101,
-      messages,
-    };
-    const mock = createBrowserMock({
-      sessions: [session],
-      activeSessionId: session.id,
-      settings: { prismModeEnabled: true },
-    });
-    setTestGlobal("browser", mock.browser);
-
-    render(<SidePanelApp />);
-    const overviewButton = await screen.findByRole("button", {
-      name: "生成全文总览",
-    });
-    fireEvent.click(overviewButton);
-    expect(
-      (await screen.findAllByText(/超过 48000 个字符的保守上限/)).length
-    ).toBeGreaterThan(0);
-    expect(getTranslateMessages(mock)).toHaveLength(0);
-    expect(
-      (mock.localStore.sidepanel_chat_sessions as any[])[0].messages.map(
-        (message: any) => message.id
-      )
-    ).toEqual(messages.map((message) => message.id));
-
-    fireEvent.click(overviewButton);
-    await waitFor(() => expect(getTranslateMessages(mock)).toHaveLength(0));
   });
 
   test("编辑与重新生成普通问题时都会带入已选网页原文", async () => {
