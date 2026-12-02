@@ -214,17 +214,24 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
     setTestGlobal("chrome", mock.browser);
     const view = render(<Options />);
     await screen.findByDisplayValue("sk-initial-key");
-    const toggle = screen.getByLabelText("划词快捷操作条") as HTMLInputElement;
+    const toggle = screen.getByLabelText("划词常用操作") as HTMLInputElement;
     expect(toggle.checked).toBe(true);
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("设置已保存"));
     expect((mock.localStore.settings as any).showSelectionToolbar).toBe(false);
     expect((mock.syncStore.settings as any).showSelectionToolbar).toBe(false);
+    expect((mock.localStore.settings as any).showNativeFollowUp).toBe(true);
+    expect((mock.syncStore.settings as any).showNativeFollowUp).toBe(true);
     expect((mock.syncStore.settings as any).apiKey).toBeUndefined();
     view.unmount();
     render(<Options />);
     await screen.findByDisplayValue("sk-initial-key");
-    expect((screen.getByLabelText("划词快捷操作条") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("划词常用操作") as HTMLInputElement).checked).toBe(false);
+    const nativeToggle = screen.getByLabelText("AI 网站追问") as HTMLInputElement;
+    expect(nativeToggle.checked).toBe(true);
+    fireEvent.click(nativeToggle);
+    await waitFor(() => expect((mock.localStore.settings as any).showNativeFollowUp).toBe(false));
+    expect((mock.localStore.settings as any).showSelectionToolbar).toBe(false);
   });
 
   test("自动交互讲解默认开启，关闭后立即保存并在重开时保持关闭", async () => {
@@ -255,9 +262,9 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
     fireEvent.change(key, { target: { value: "sk-edited" } });
     fireEvent.change(key, { target: { value: "sk-final" } });
     await waitFor(() => expect((mock.localStore.settings as any).apiKey).toBe("sk-final"));
-    fireEvent.click(screen.getByLabelText("划词快捷操作条"));
-    fireEvent.click(screen.getByLabelText("划词快捷操作条"));
-    fireEvent.click(screen.getByLabelText("划词快捷操作条"));
+    fireEvent.click(screen.getByLabelText("划词常用操作"));
+    fireEvent.click(screen.getByLabelText("划词常用操作"));
+    fireEvent.click(screen.getByLabelText("划词常用操作"));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("设置已保存"));
     expect((mock.localStore.settings as any).showSelectionToolbar).toBe(false);
     expect((mock.localStore.settings as any).apiKey).toBe("sk-final");
@@ -273,7 +280,7 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
     const syncSet = mock.browser.storage.sync.set;
     mock.browser.storage.local.set = async () => { throw new Error("storage unavailable"); };
     mock.browser.storage.sync.set = async () => { throw new Error("storage unavailable"); };
-    fireEvent.click(screen.getByLabelText("划词快捷操作条"));
+    fireEvent.click(screen.getByLabelText("划词常用操作"));
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("保存失败"));
     mock.browser.storage.local.set = localSet;
     mock.browser.storage.sync.set = syncSet;

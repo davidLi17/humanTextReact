@@ -19,6 +19,7 @@ export interface UserSettings {
   apiKey: string;
   thinkingEnabled: boolean;
   showSelectionToolbar: boolean;
+  showNativeFollowUp: boolean;
   contextualSelectionEnabled: boolean;
   selectionWebCheck?: boolean;
   prismModeEnabled: boolean;
@@ -77,6 +78,8 @@ function normalizeSettings(
       settings.thinkingEnabled ?? DEFAULT_SETTINGS.thinkingEnabled,
     showSelectionToolbar:
       settings.showSelectionToolbar ?? DEFAULT_SETTINGS.showSelectionToolbar,
+    showNativeFollowUp:
+      settings.showNativeFollowUp ?? settings.showSelectionToolbar ?? DEFAULT_SETTINGS.showNativeFollowUp,
     contextualSelectionEnabled:
       settings.contextualSelectionEnabled ??
       DEFAULT_SETTINGS.contextualSelectionEnabled,
@@ -183,22 +186,20 @@ export class SettingsUtils {
               {},
               localSettings?.apiKey ? { apiKey: localSettings.apiKey } : {},
               syncSettings,
-              localSettings,
-              DEFAULT_SETTINGS
+              localSettings
             );
           } else {
             // 本地时间戳更新或相等，或无时间戳时：以本地设置为主权威源
             resolved = defaults(
               {},
               localSettings,
-              syncSettings,
-              DEFAULT_SETTINGS
+              syncSettings
             );
           }
         } else if (hasLocal) {
-          resolved = defaults({}, localSettings, DEFAULT_SETTINGS);
+          resolved = defaults({}, localSettings);
         } else {
-          resolved = defaults({}, syncSettings, DEFAULT_SETTINGS);
+          resolved = defaults({}, syncSettings);
         }
 
         bindSavedCredential(resolved, localSettings, syncSettings);
@@ -245,12 +246,11 @@ export class SettingsUtils {
     const hasLocal = localSettings && Object.keys(localSettings).length > 0;
 
     if (hasLocal || hasSync) {
-      // 本地优先合并，同步存储补充，再合入默认配置
+      // 本地优先合并，同步存储补充；最后再由 normalizeSettings 填默认值。
       const merged = defaults(
         {},
         localSettings,
-        syncSettings,
-        DEFAULT_SETTINGS
+        syncSettings
       ) as UserSettings;
       bindSavedCredential(merged, localSettings, syncSettings);
       return this.withStoredFontScale(browserAPI, normalizeSettings(merged));
@@ -403,6 +403,11 @@ export class SettingsUtils {
         merged.fontScalePercent
       );
       merged.recapPromptTemplate = resolveRecapPrompt(merged.recapPromptTemplate);
+      // Users upgrading keep the legacy toolbar preference for both switches.
+      // Resolve it against the previous value, so changing one switch never changes the other.
+      merged.showNativeFollowUp =
+        newSettings.showNativeFollowUp ?? existing.showNativeFollowUp ?? existingSync?.showNativeFollowUp ??
+        existing.showSelectionToolbar ?? existingSync?.showSelectionToolbar ?? DEFAULT_SETTINGS.showNativeFollowUp;
       merged.updatedAt = now;
 
       // 1. 本地存储：完整配置，包含敏感 apiKey 与当前时间戳，作为本机第一权威

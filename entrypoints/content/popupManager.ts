@@ -405,7 +405,7 @@ export class PopupManager {
             title="在侧边栏中继续追问对话"
             aria-label="在侧边栏中追问"
           >
-            💬 追问
+            追问
           </button>
           <button
             type="button"
@@ -414,7 +414,7 @@ export class PopupManager {
             aria-label="存入生词本"
             disabled
           >
-            ⭐ 收藏
+            收藏
           </button>
           <div class="translator-theme-selector">
             <button
@@ -434,7 +434,7 @@ export class PopupManager {
                 <span class="translator-theme-check"></span>
               </button>
               <button type="button" role="menuitemradio" data-theme-option="light">
-                <span aria-hidden="true">☀</span>
+                <span aria-hidden="true">☀︎</span>
                 <span>浅色</span>
                 <span class="translator-theme-check"></span>
               </button>
@@ -473,10 +473,10 @@ export class PopupManager {
         <div class="translator-section">
           <div class="translator-label">译文</div>
           <div class="translator-prism-tabs" style="display: none;">
-            <button type="button" class="translator-prism-tab active" data-tab="vernacular" title="通俗易懂、撕碎形式主义、生活化打比方">🍼 直白人话</button>
-            <button type="button" class="translator-prism-tab" data-tab="corporate" title="高情商职场神器，大白话秒变周报述职范本">👔 向上汇报</button>
-            <button type="button" class="translator-prism-tab" data-tab="truth" title="幽默解构潜台词，看穿职场内耗与伪装">🔪 犀利真相</button>
-            <button type="button" class="translator-prism-tab" data-tab="raw" title="查看三合一完整 Markdown 输出">📋 全文</button>
+            <button type="button" class="translator-prism-tab active" data-tab="vernacular" title="通俗易懂、撕碎形式主义、生活化打比方">直白人话</button>
+            <button type="button" class="translator-prism-tab" data-tab="corporate" title="高情商职场神器，大白话秒变周报述职范本">向上汇报</button>
+            <button type="button" class="translator-prism-tab" data-tab="truth" title="幽默解构潜台词，看穿职场内耗与伪装">犀利真相</button>
+            <button type="button" class="translator-prism-tab" data-tab="raw" title="查看三合一完整 Markdown 输出">全文</button>
           </div>
           <div class="translator-translated-text"></div>
           <div
@@ -521,7 +521,7 @@ export class PopupManager {
       </div>
       <div class="translator-footer-actions">
         <button type="button" class="translator-copy-btn">复制译文</button>
-        <button type="button" class="translator-copy-corporate-btn" style="display: none;" title="一键复制高情商向上汇报版，可直接粘贴进周报">👔 复制周报版</button>
+        <button type="button" class="translator-copy-corporate-btn" style="display: none;" title="一键复制高情商向上汇报版，可直接粘贴进周报">复制周报版</button>
       </div>
     `;
     const originalText = popup.querySelector(".translator-text");
@@ -818,10 +818,10 @@ export class PopupManager {
       if (!corporateText) return;
       try {
         await navigator.clipboard.writeText(corporateText);
-        copyCorporateBtn.textContent = "✅ 已复制周报版！";
+        copyCorporateBtn.textContent = "已复制周报版！";
         if (this.copyCorporateFeedbackTimer) clearTimeout(this.copyCorporateFeedbackTimer);
         this.copyCorporateFeedbackTimer = setTimeout(() => {
-          copyCorporateBtn.textContent = "👔 复制周报版";
+          copyCorporateBtn.textContent = "复制周报版";
           this.copyCorporateFeedbackTimer = null;
         }, 1500);
       } catch (error) {
@@ -842,7 +842,7 @@ export class PopupManager {
         try {
           await navigator.clipboard.writeText(textToCopy);
           logger.log("译文已复制");
-          copyBtn.textContent = "✅ 已复制！";
+          copyBtn.textContent = "已复制！";
           if (this.copyFeedbackTimer) clearTimeout(this.copyFeedbackTimer);
           this.copyFeedbackTimer = setTimeout(() => {
             const meta = PRISM_TABS[this.currentPrismTab];
@@ -1070,7 +1070,7 @@ export class PopupManager {
     };
     const icons: Record<ThemeMode, string> = {
       system: "◐",
-      light: "☀",
+      light: "☀︎",
       dark: "☾",
     };
     const trigger = popup.querySelector(

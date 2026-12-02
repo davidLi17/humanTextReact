@@ -269,6 +269,7 @@ export class SelectionActionBar {
     DEFAULT_SETTINGS.contextualSelectionEnabled;
   private showSelectionToolbar: boolean =
     DEFAULT_SETTINGS.showSelectionToolbar;
+  private showNativeFollowUp: boolean = DEFAULT_SETTINGS.showNativeFollowUp;
   private isVisible = false;
   private themeMode: ThemeMode = THEME_MODES.SYSTEM;
   private settingsCleanup: (() => void) | null = null;
@@ -292,11 +293,12 @@ export class SelectionActionBar {
   constructor(
     private popupManager?: PopupManager,
     private customCallbacks?: SelectionActionBarCallbacks,
-    options?: { showSelectionToolbar?: boolean }
+    options?: { showSelectionToolbar?: boolean; showNativeFollowUp?: boolean }
   ) {
     if (options?.showSelectionToolbar !== undefined) {
       this.showSelectionToolbar = options.showSelectionToolbar;
     }
+    this.showNativeFollowUp = options?.showNativeFollowUp ?? this.showSelectionToolbar;
   }
 
   public init(
@@ -328,10 +330,9 @@ export class SelectionActionBar {
   }
 
   public setShowSelectionToolbar(enabled: boolean): void {
+    if (this.showSelectionToolbar === enabled) return;
     this.showSelectionToolbar = enabled;
-    if (!enabled && this.isVisible) {
-      this.hide();
-    }
+    if (this.isVisible) this.hide();
   }
 
   /**
@@ -344,7 +345,6 @@ export class SelectionActionBar {
     targetDocument?: Document
   ): void {
     if (this.destroyed) return;
-    if (!this.showSelectionToolbar) return;
     if (!isValidSelectionText(text)) {
       this.hide();
       return;
@@ -356,20 +356,31 @@ export class SelectionActionBar {
 
     const win =
       targetWindow || (typeof window !== "undefined" ? window : undefined);
+    const site = this.showNativeFollowUp && win?.location
+      ? nativeFollowUpSite(win, doc)
+      : undefined;
+    if (!this.showSelectionToolbar && !site) {
+      this.hide();
+      return;
+    }
+
     const envelope = createSelectionEnvelope(
       text,
-      this.contextualSelectionEnabled && win
+      this.showSelectionToolbar && this.contextualSelectionEnabled && win
         ? extractSelectionContext(doc, win, text)
         : undefined
     );
     this.currentSelectedText = envelope.text;
     this.currentSelectionContext = envelope.selectionContext;
     const bar = this.ensureContainer(doc);
-    const site = win?.location && nativeFollowUpSite(win, doc);
     this.nativeDraft = site && win ? { site, url: win.location.href } : undefined;
     const followUp = bar.querySelector<HTMLElement>(".translator-native-follow-up");
     if (followUp) followUp.style.display = this.nativeDraft ? "inline-flex" : "none";
-    if (this.nativeDraft) bar.style.display = "inline-flex";
+    const general = bar.querySelector<HTMLElement>(".translator-general-actions");
+    if (general) general.style.display = this.showSelectionToolbar ? "inline-flex" : "none";
+    const divider = bar.querySelector<HTMLElement>(".translator-native-divider");
+    if (divider) divider.style.display = this.showSelectionToolbar ? "" : "none";
+    bar.style.display = "inline-flex";
     const viewport: ViewportLike = {
       width: win?.innerWidth || 1024,
       height: win?.innerHeight || 768,
@@ -388,8 +399,6 @@ export class SelectionActionBar {
     bar.style.left = `${pos.left}px`;
     bar.style.top = `${pos.top}px`;
     bar.setAttribute("data-placement", pos.placement);
-    bar.style.display = "inline-flex";
-
     applyPopupTheme(bar, this.themeMode);
 
     this.isVisible = true;
@@ -477,37 +486,36 @@ export class SelectionActionBar {
     bar.style.display = "none";
 
     bar.innerHTML = `
+      <span class="translator-general-actions" style="display:inline-flex;align-items:center;gap:3px">
       <button
         type="button"
         class="translator-action-btn translator-action-btn-popup"
         title="在悬浮窗中人话翻译"
         aria-label="浮窗翻译"
       >
-        <span class="translator-action-icon" aria-hidden="true">💬</span>
         <span class="translator-action-text">浮窗翻译</span>
       </button>
-      <div class="translator-action-divider" aria-hidden="true"></div>
+      <span class="translator-action-divider" aria-hidden="true"></span>
       <button
         type="button"
         class="translator-action-btn translator-action-btn-sidepanel"
         title="在侧边栏中继续人话追问"
-        aria-label="侧边栏人话"
+        aria-label="侧边栏追问"
       >
-        <span class="translator-action-icon" aria-hidden="true">📖</span>
-        <span class="translator-action-text">侧边栏人话</span>
+        <span class="translator-action-text">侧边栏追问</span>
       </button>
-      <div class="translator-action-divider" aria-hidden="true"></div>
+      <span class="translator-action-divider" aria-hidden="true"></span>
       <button
         type="button"
         class="translator-action-btn translator-action-btn-copy"
         title="复制选中文本"
-        aria-label="复制这段话"
+        aria-label="复制"
       >
-        <span class="translator-action-icon" aria-hidden="true">📋</span>
         <span class="translator-action-text">复制</span>
       </button>
+      </span>
       <span class="translator-native-follow-up" style="display:none;align-items:center;gap:3px">
-        <span class="translator-action-divider" aria-hidden="true"></span>
+        <span class="translator-action-divider translator-native-divider" aria-hidden="true"></span>
         <button type="button" class="translator-action-btn translator-action-btn-native"
           title="把选中文字加入当前对话的输入框，不自动发送">追问</button>
       </span>
@@ -697,7 +705,7 @@ export class SelectionActionBar {
 
     if (!isValidSelectionText(text)) return;
 
-    logger.log("触发侧边栏人话", { textLength: text.length });
+    logger.log("触发侧边栏追问", { textLength: text.length });
 
     if (this.customCallbacks?.onOpenSidepanel) {
       await this.customCallbacks.onOpenSidepanel(text, selectionContext);
@@ -737,7 +745,7 @@ export class SelectionActionBar {
           .catch(() => {});
       }
     } catch (error) {
-      logger.error("触发侧边栏人话失败:", error);
+      logger.error("触发侧边栏追问失败:", error);
     }
   }
 
@@ -844,10 +852,6 @@ export class SelectionActionBar {
           return;
         }
 
-        if (!this.showSelectionToolbar) {
-          return;
-        }
-
         this.show(text, rect, win, doc);
       }, 10);
     };
@@ -917,9 +921,10 @@ export class SelectionActionBar {
       this.fontScaleController.hydrate(settings.fontScalePercent);
       this.contextualSelectionEnabled =
         settings.contextualSelectionEnabled === true;
-      this.setShowSelectionToolbar(
-        settings.showSelectionToolbar ?? DEFAULT_SETTINGS.showSelectionToolbar
-      );
+      const nativeChanged = this.showNativeFollowUp !== settings.showNativeFollowUp;
+      this.showNativeFollowUp = settings.showNativeFollowUp;
+      this.setShowSelectionToolbar(settings.showSelectionToolbar);
+      if (nativeChanged && this.isVisible) this.hide();
     });
 
     this.settingsCleanup = SettingsUtils.onSettingsChanged((settings) => {
@@ -928,9 +933,10 @@ export class SelectionActionBar {
       this.fontScaleController.syncExternal(settings.fontScalePercent);
       this.contextualSelectionEnabled =
         settings.contextualSelectionEnabled === true;
-      this.setShowSelectionToolbar(
-        settings.showSelectionToolbar ?? DEFAULT_SETTINGS.showSelectionToolbar
-      );
+      const nativeChanged = this.showNativeFollowUp !== settings.showNativeFollowUp;
+      this.showNativeFollowUp = settings.showNativeFollowUp;
+      this.setShowSelectionToolbar(settings.showSelectionToolbar);
+      if (nativeChanged && this.isVisible) this.hide();
     });
   }
 

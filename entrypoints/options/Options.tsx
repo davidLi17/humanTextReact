@@ -66,6 +66,7 @@ interface Settings {
   recapPromptTemplate?: string;
   thinkingEnabled: boolean;
   showSelectionToolbar: boolean;
+  showNativeFollowUp: boolean;
   contextualSelectionEnabled: boolean;
   selectionWebCheck?: boolean;
   prismModeEnabled: boolean;
@@ -1195,7 +1196,26 @@ function Options() {
               </div>
 
               <div className="setting-item">
-                <label htmlFor="showSelectionToolbar">划词快捷操作条</label>
+                <label htmlFor="showNativeFollowUp">AI 网站追问</label>
+                <div className="switch-container">
+                  <input
+                    type="checkbox"
+                    id="showNativeFollowUp"
+                    checked={settings.showNativeFollowUp}
+                    onChange={(e) =>
+                      handleInputChange("showNativeFollowUp", e.target.checked)
+                    }
+                    className="switch-input"
+                  />
+                  <label htmlFor="showNativeFollowUp" className="switch-label"></label>
+                </div>
+                <div className="setting-hint">
+                  在 ChatGPT、Gemini、Kimi 的回复里选中文字时显示「追问」，只加入原网站输入框，不自动发送。
+                </div>
+              </div>
+
+              <div className="setting-item">
+                <label htmlFor="showSelectionToolbar">划词常用操作</label>
                 <div className="switch-container">
                   <input
                     type="checkbox"
@@ -1209,7 +1229,7 @@ function Options() {
                   <label htmlFor="showSelectionToolbar" className="switch-label"></label>
                 </div>
                 <div className="setting-hint">
-                  划选网页文本时，在光标附近智能呈现快捷工具条（人话翻译、追问、收藏）。
+                  选中文字时显示「浮窗翻译」「侧边栏追问」和「复制」。
                 </div>
               </div>
 

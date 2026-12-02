@@ -23,7 +23,7 @@ test("large image histories use a small runtime message and restore identical by
     expect(await sendImageRequest(request())).toEqual({success:true});
     expect(Object.keys(memory.stores.local)).toHaveLength(0);
   } finally {restore();}
-});
+}, 15_000); // 41 MiB round-trip can exceed Bun’s default timeout on CI.
 test("cancelling while staging never starts a model request, and temporary images are removed", async () => {
   const restore = preserveGlobals("browser"); const memory = createMemoryBrowserStorage() as any; let active = true, calls = 0;
   try {

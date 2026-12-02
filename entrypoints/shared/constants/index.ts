@@ -109,6 +109,7 @@ export const DEFAULT_SETTINGS = {
   apiKey: "your_api_key",
   thinkingEnabled: false,
   showSelectionToolbar: true,
+  showNativeFollowUp: true,
   contextualSelectionEnabled: true,
   selectionWebCheck: false,
   prismModeEnabled: false,

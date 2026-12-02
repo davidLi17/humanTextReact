@@ -85,6 +85,7 @@ describe("SettingsUtils", () => {
       expect(settings.apiKey).toBe("sk-local-456");
       expect(settings.temperature).toBe(0.2);
       expect(settings.showSelectionToolbar).toBe(false);
+      expect(settings.showNativeFollowUp).toBe(false);
       expect(settings.model).toBe(DEFAULT_SETTINGS.model);
     });
 

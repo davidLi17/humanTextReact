@@ -2184,3 +2184,50 @@ for (const { name, url, response, composer, slate } of nativeFollowUpFixtures) {
     expect(harness.unexpectedExternalRequests).toEqual([]);
   });
 }
+
+
+test("划词开关独立：只显示网站追问、只显示常用操作，或都隐藏", async ({ harness }) => {
+  const url = "https://chatgpt.com/c/selection-switch-fixture";
+  await harness.context.route(url, (route) => route.fulfill({
+    contentType: "text/html; charset=utf-8",
+    body: '<!doctype html><meta charset="utf-8"><article data-message-author-role="assistant"><span id="excerpt">这段值得追问</span></article><p id="outside">普通正文</p><textarea id="prompt-textarea"></textarea>',
+  }));
+  const page = await harness.context.newPage();
+  const toolbar = page.getByRole("toolbar", { name: "人话翻译快捷操作" });
+  const quote = toolbar.getByRole("button", { name: "追问", exact: true });
+  const popup = toolbar.getByRole("button", { name: "浮窗翻译", exact: true });
+  const sidepanel = toolbar.getByRole("button", { name: "侧边栏追问", exact: true });
+  const copy = toolbar.getByRole("button", { name: "复制", exact: true });
+  async function select(selector: string) {
+    await page.locator(selector).evaluate((element) => {
+      const selection = window.getSelection()!;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+  }
+  await patchExtensionSettings(harness, { showSelectionToolbar: false, showNativeFollowUp: true });
+  await page.goto(url);
+  await select("#excerpt");
+  await expect(quote).toBeVisible();
+  await expect(popup).toBeHidden();
+  await expect(sidepanel).toBeHidden();
+  await expect(copy).toBeHidden();
+  await quote.click();
+  await expect(page.locator("textarea")).toHaveValue("> 这段值得追问\n\n");
+  await select("#outside");
+  await expect(toolbar).toBeHidden();
+
+  await patchExtensionSettings(harness, { showSelectionToolbar: true, showNativeFollowUp: false });
+  await select("#excerpt");
+  await expect(popup).toBeVisible();
+  await expect(popup).toHaveText("浮窗翻译");
+  await expect(sidepanel).toHaveText("侧边栏追问");
+  await expect(copy).toHaveText("复制");
+  await expect(quote).toBeHidden();
+
+  await patchExtensionSettings(harness, { showSelectionToolbar: false, showNativeFollowUp: false });
+  await expect(toolbar).toBeHidden();
+});

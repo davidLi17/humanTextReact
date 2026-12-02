@@ -112,6 +112,7 @@ const settingsFixture = {
   promptTemplate: "用大白话解释 {text}",
   thinkingEnabled: true,
   showSelectionToolbar: false,
+  showNativeFollowUp: false,
   contextualSelectionEnabled: false,
   prismModeEnabled: false,
   logLevel: "debug",

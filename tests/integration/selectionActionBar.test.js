@@ -152,7 +152,7 @@ function createMockElement(tagName = "div", attributes = {}, className = "") {
       if (html.includes("translator-action-btn-sidepanel")) {
         const sidepanelBtn = createMockElement(
           "button",
-          { title: "在侧边栏中继续人话追问", "aria-label": "侧边栏人话" },
+          { title: "在侧边栏中继续人话追问", "aria-label": "侧边栏追问" },
           "translator-action-btn translator-action-btn-sidepanel"
         );
         el.appendChild(sidepanelBtn);
