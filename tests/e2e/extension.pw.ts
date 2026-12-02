@@ -2043,6 +2043,7 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
   await expect(reopenedPopup.getByRole("link", { name: "source.example.com" })).toBeVisible();
   await expect(reopenedToggle).toBeChecked();
   await reopenedToggle.uncheck();
+  await expect(reopenedToggle).toBeEnabled(); // Wait for persistence, not only the optimistic UI.
   await reopenedPopup.reload();
   await expect(reopenedToggle).toBeEnabled();
   await expect(reopenedToggle).not.toBeChecked();

@@ -85,11 +85,13 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
 
   const saveWebCheck = async (enabled: boolean) => {
     if (webCheck === undefined || isSavingWebCheck) return;
+    // Update the controlled checkbox in the click event, not after the async write.
+    setWebCheck(enabled);
     setIsSavingWebCheck(true);
     try {
       await browser.storage.local.set({ [POPUP_WEB_CHECK_KEY]: enabled });
-      setWebCheck(enabled);
     } catch (error) {
+      setWebCheck(webCheck);
       logger.error("保存弹窗联网查证开关失败:", error);
       alert("联网查证开关未保存，请重试");
     } finally {

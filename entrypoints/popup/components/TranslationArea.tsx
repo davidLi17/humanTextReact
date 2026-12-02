@@ -239,7 +239,7 @@ const TranslationArea: React.FC<TranslationAreaProps> = ({
           {webAvailable && (
             <label title="开启后保持生效，直到手动关闭。向 DeepSeek 发送输入框文字中的查询或公开网址，不附带其他上下文。">
               <input type="checkbox" checked={webCheck ?? false}
-                disabled={webCheckPending || translationState.isTranslating || Boolean(translationState.images.length)}
+                disabled={webCheckPending || translationState.isTranslating || (!webCheck && Boolean(translationState.images.length))}
                 onChange={(event) => onWebCheckChange?.(event.target.checked)} /> 联网查证
             </label>
           )}
@@ -267,7 +267,7 @@ const TranslationArea: React.FC<TranslationAreaProps> = ({
             <button
               className="primary-btn"
               onClick={() => onTranslate()}
-              disabled={translationState.isTranslating}
+              disabled={translationState.isTranslating || (webAvailable && webCheckPending)}
             >
               {translationState.isTranslating ? "翻译中..." : "翻译"}
             </button>
