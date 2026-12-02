@@ -26,6 +26,7 @@ import { HistoryItem, MessageRequest, TranslationState } from "./types";
 const logger = createLogger("popup-app", "🔽");
 
 const DRAFT_STORAGE_KEY = "popupDraft";
+const POPUP_WEB_CHECK_KEY = "popup_web_check_enabled";
 
 interface PopupDraft {
   sourceText: string;
@@ -58,7 +59,43 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
   });
 
   const [webAvailable, setWebAvailable] = useState(false);
-  const [webCheck, setWebCheck] = useState(false);
+  const [webCheck, setWebCheck] = useState<boolean>();
+  const [isSavingWebCheck, setIsSavingWebCheck] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let observedChange = false;
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== "local" || !Object.hasOwn(changes, POPUP_WEB_CHECK_KEY)) return;
+      observedChange = true;
+      setWebCheck(changes[POPUP_WEB_CHECK_KEY].newValue === true);
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    void browser.storage.local.get(POPUP_WEB_CHECK_KEY).then((stored) => {
+      if (active && !observedChange) setWebCheck(stored[POPUP_WEB_CHECK_KEY] === true);
+    }).catch((error) => {
+      logger.error("读取弹窗联网查证开关失败:", error);
+      if (active && !observedChange) setWebCheck(false);
+    });
+    return () => {
+      active = false;
+      browser.storage.onChanged.removeListener(onChanged);
+    };
+  }, []);
+
+  const saveWebCheck = async (enabled: boolean) => {
+    if (webCheck === undefined || isSavingWebCheck) return;
+    setIsSavingWebCheck(true);
+    try {
+      await browser.storage.local.set({ [POPUP_WEB_CHECK_KEY]: enabled });
+      setWebCheck(enabled);
+    } catch (error) {
+      logger.error("保存弹窗联网查证开关失败:", error);
+      alert("联网查证开关未保存，请重试");
+    } finally {
+      setIsSavingWebCheck(false);
+    }
+  };
   const [draftHydrated, setDraftHydrated] = useState(false);
   const draftWriteQueue = useRef(Promise.resolve());
   const [showHistory, setShowHistory] = useState(false);
@@ -273,7 +310,6 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
         setThemeMode(normalizeThemeMode(newSettings.theme));
         const supported = canUseDeepSeekWeb(newSettings);
         setWebAvailable(supported);
-        if (!supported) setWebCheck(false);
       }
     );
 
@@ -319,12 +355,12 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
       return;
     }
 
-    const useWeb = !overrideText && webAvailable && webCheck;
+    if (!overrideText && webAvailable && (webCheck === undefined || isSavingWebCheck)) return;
+    const useWeb = !overrideText && webAvailable && webCheck === true;
     if (useWeb && translationState.images.length) {
       alert("联网查证仅支持文字，请先移除图片");
       return;
     }
-    if (useWeb) setWebCheck(false);
     const requestId = createRequestId();
     activeRequestIdRef.current = requestId;
     setTranslationState((prev: TranslationState) => ({
@@ -691,13 +727,14 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
           onTranslate={handleTranslate}
           webAvailable={webAvailable}
           webCheck={webCheck}
-          onWebCheckChange={setWebCheck}
+          webCheckPending={webCheck === undefined || isSavingWebCheck}
+          onWebCheckChange={saveWebCheck}
           onCopy={copyToClipboard}
-          onShowHistory={() => { setWebCheck(false); showHistoryPanel(); }}
+          onShowHistory={showHistoryPanel}
           onOpenSettings={openSettings}
           themeMode={themeMode}
           onThemeChange={handleThemeChange}
-          onClearDraft={() => { setWebCheck(false); clearDraft(); }}
+          onClearDraft={clearDraft}
           onRetry={retryTranslate}
           onRegenerate={regenerateTranslate}
           onCancel={cancelTranslate}

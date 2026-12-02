@@ -21,7 +21,7 @@ const TranslationArea: React.FC<TranslationAreaProps> = ({
   translationState,
   setTranslationState,
   onTranslate,
-  webAvailable, webCheck, onWebCheckChange,
+  webAvailable, webCheck, webCheckPending, onWebCheckChange,
   onCopy,
   onShowHistory,
   onOpenSettings,
@@ -237,10 +237,10 @@ const TranslationArea: React.FC<TranslationAreaProps> = ({
           </div>
 
           {webAvailable && (
-            <label title="仅本次。向 DeepSeek 发送输入框文字中的查询或公开网址，不附带其他上下文。">
+            <label title="开启后保持生效，直到手动关闭。向 DeepSeek 发送输入框文字中的查询或公开网址，不附带其他上下文。">
               <input type="checkbox" checked={webCheck ?? false}
-                disabled={translationState.isTranslating || Boolean(translationState.images.length)}
-                onChange={(event) => onWebCheckChange?.(event.target.checked)} /> 联网查证（本次）
+                disabled={webCheckPending || translationState.isTranslating || Boolean(translationState.images.length)}
+                onChange={(event) => onWebCheckChange?.(event.target.checked)} /> 联网查证
             </label>
           )}
           <div className="translate-btn-wrapper">

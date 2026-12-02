@@ -536,15 +536,13 @@ export class TranslationService {
         config.promptTemplate ||
         DEFAULT_SETTINGS.promptTemplate;
 
-      const prismMode = genUiMode || webEnabled ? false : params.prismMode ?? config.prismModeEnabled ?? false;
-      // Prism answers have a fixed readable format, so leave that flow text-only.
-      if (prismMode) autoGenUi = false;
       if (autoGenUi) {
         if (target.kind !== "sidepanel" || !target.sessionId) throw new Error(GENUI_FAILURE_TEXT);
         genUiRequest = validateGenUiRequest(params.genUiRequest);
       }
       const messagesPayload = webInput ? [
-        { role: "system", content: promptTemplate + "\n\n" + DEEPSEEK_WEB_INSTRUCTION },
+        { role: "system", content: promptTemplate + "\n\n" + DEEPSEEK_WEB_INSTRUCTION +
+          (target.kind === "sidepanel" ? "" : "\n请先用联网搜索核实，再回答。即使内容看起来熟悉，也先搜索一次。") },
         { role: "user", content: webInput.text },
       ] : buildMessagesPayload({
         text,
@@ -553,7 +551,6 @@ export class TranslationService {
         promptTemplate: genUiMode ? GENUI_SYSTEM_PROMPT : promptTemplate,
         selectionContext: params.selectionContext,
         jargonReferences: genUiMode ? undefined : params.jargonReferences,
-        prismMode,
       });
 
       if (genUiMode) messagesPayload[0] = { role: "system", content: GENUI_SYSTEM_PROMPT };
@@ -567,7 +564,6 @@ export class TranslationService {
       if (autoGenUi) {
         const budget = checkChatRequestBudget(requestMessages, {
           systemPrompt: promptTemplate,
-          prismMode,
         });
         const chars = budget.chars + JSON.stringify(renderInteractiveExplanationTool).length;
         if (!budget.ok || chars > budget.maxChars) {

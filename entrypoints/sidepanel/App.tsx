@@ -370,7 +370,7 @@ export default function SidePanelApp() {
     prismMode: boolean;
   }>({
     systemPrompt: DEFAULT_SETTINGS.promptTemplate,
-    prismMode: DEFAULT_SETTINGS.prismModeEnabled,
+    prismMode: false,
   });
 
   // 用户消息行内编辑状态
@@ -809,7 +809,7 @@ export default function SidePanelApp() {
         requestSettingsRef.current = {
           systemPrompt: settings.promptTemplate,
           recapPromptTemplate: settings.recapPromptTemplate,
-          prismMode: settings.prismModeEnabled,
+          prismMode: false,
         };
         if (settings.theme) {
           setThemeMode(normalizeThemeMode(settings.theme));
@@ -829,7 +829,7 @@ export default function SidePanelApp() {
       requestSettingsRef.current = {
         systemPrompt: newSettings.promptTemplate ?? requestSettingsRef.current.systemPrompt,
         recapPromptTemplate: newSettings.recapPromptTemplate,
-        prismMode: newSettings.prismModeEnabled ?? requestSettingsRef.current.prismMode,
+        prismMode: false,
       };
       if (newSettings.theme) {
         setThemeMode(normalizeThemeMode(newSettings.theme));

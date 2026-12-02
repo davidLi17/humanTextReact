@@ -102,7 +102,9 @@ test("shared request path: popup, sidepanel, opt-in selection, evidence and expl
 
     payload = sse(answer, stop);
     const tab = createSelectionTarget(28);
-    await run(tab, { text: "只选这几个字" });
+    settings = { ...official, prismModeEnabled: true, promptTemplate: "自己的系统提示词" };
+    await run(tab, { text: "只选这几个字", prismMode: true });
+    expect(calls.at(-1).body.messages[0].content).toBe("自己的系统提示词");
     expect(calls.at(-1).body.tools).toBeUndefined();
     settings = { ...official, selectionWebCheck: true };
     const selected = await run(tab, {

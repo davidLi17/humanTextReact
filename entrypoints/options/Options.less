@@ -1247,6 +1247,24 @@ body {
   }
 }
 
+// Keep the native control keyboard-accessible without rendering a second checkbox.
+#selectionWebCheck.switch-input {
+  display: block;
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+
+  &:focus-visible + .switch-label {
+    outline: 2px solid @primary-color;
+    outline-offset: 2px;
+  }
+
+  &:disabled + .switch-label {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
 // --- Select Component Styles ---
 .log-level-select {
   width: 100%;

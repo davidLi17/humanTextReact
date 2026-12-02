@@ -113,6 +113,7 @@ export interface TranslationAreaProps {
   onTranslate: () => void;
   webAvailable?: boolean;
   webCheck?: boolean;
+  webCheckPending?: boolean;
   onWebCheckChange?: (enabled: boolean) => void;
   /**
    * @description 将文本复制到剪贴板的函数。

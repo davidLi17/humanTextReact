@@ -2025,14 +2025,27 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
   });
   const popup = await harness.context.newPage();
   await popup.goto(`${origin}/popup.html`);
-  const popupWeb = popup.getByRole("checkbox", { name: "联网查证（本次）" });
+  const popupWeb = popup.getByRole("checkbox", { name: "联网查证", exact: true });
   await expect(popupWeb).not.toBeChecked();
   await popup.locator("textarea").fill("查一下公开资料 https://example.com/docs");
   await popupWeb.check();
   await popup.getByRole("button", { name: "翻译", exact: true }).click();
   await expect(popup.getByRole("link", { name: "source.example.com" })).toHaveAttribute("href", "https://source.example.com/doc");
   await expect(popup.getByText(/联网查证：已读取网页/)).toBeVisible();
-  await expect(popupWeb).not.toBeChecked();
+  await expect(popupWeb).toBeChecked();
+  await popup.close();
+  const reopenedPopup = await harness.context.newPage();
+  await reopenedPopup.goto(`${origin}/popup.html`);
+  const reopenedToggle = reopenedPopup.getByRole("checkbox", { name: "联网查证", exact: true });
+  await expect(reopenedToggle).toBeChecked();
+  await reopenedPopup.locator("textarea").fill("重开弹窗也联网");
+  await reopenedPopup.getByRole("button", { name: "翻译", exact: true }).click();
+  await expect(reopenedPopup.getByRole("link", { name: "source.example.com" })).toBeVisible();
+  await expect(reopenedToggle).toBeChecked();
+  await reopenedToggle.uncheck();
+  await reopenedPopup.reload();
+  await expect(reopenedToggle).toBeEnabled();
+  await expect(reopenedToggle).not.toBeChecked();
   const sidepanel = await harness.context.newPage();
   await sidepanel.goto(`${origin}/sidepanel.html`);
   const sidepanelWeb = sidepanel.getByRole("button", { name: "联网查证", exact: true });
@@ -2072,24 +2085,39 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
   await options.goto(`${origin}/options.html`);
   const globalToggle = options.getByRole("checkbox", { name: "划词时联网查证" });
   await expect(globalToggle).not.toBeChecked();
-  await globalToggle.check();
+  await expect(options.getByText("多维视角三棱镜模式")).toHaveCount(0);
+  const slider = options.locator('label.switch-label[for="selectionWebCheck"]');
+  const offColor = await slider.evaluate((node) => getComputedStyle(node).backgroundColor);
+  await slider.click();
+  await expect(globalToggle).toBeChecked();
+  await expect(slider).not.toHaveCSS("background-color", offColor);
   await expect.poll(() => options.evaluate(async () => (await (globalThis as any).chrome.storage.local.get("settings")).settings.selectionWebCheck)).toBe(true);
+  await options.reload();
+  await expect(globalToggle).toBeChecked();
   const article = await harness.context.newPage();
   await article.goto(`${harness.server.baseUrl}/article`);
   await createVisibleRangeSelection(article);
   await article.getByRole("button", { name: "浮窗翻译" }).click();
   await expect(article.getByRole("link", { name: "source.example.com" })).toBeVisible();
+  await article.reload();
+  await createVisibleRangeSelection(article);
+  await article.getByRole("button", { name: "浮窗翻译" }).click();
+  await expect(article.getByRole("link", { name: "source.example.com" })).toBeVisible();
   const requests = await worker.evaluate(() => (globalThis as any).webCheckRequests);
-  expect(requests).toHaveLength(5);
+  expect(requests).toHaveLength(7);
+  expect(requests[1].messages.at(-1).content).toBe("重开弹窗也联网");
+  expect(requests[1].tools).toEqual([{ type: "deepseek_web_search" }]);
   expect(requests[0].tools).toEqual([{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }]);
   for (const [index, text] of ["查一下另一个词", "继续查最新资料"].entries()) {
-    expect(requests[index + 1].messages.filter((message: any) => message.role === "user")).toEqual([{ role: "user", content: text }]);
-    expect(requests[index + 1].tools).toEqual([{ type: "deepseek_web_search" }]);
+    expect(requests[index + 2].messages.filter((message: any) => message.role === "user")).toEqual([{ role: "user", content: text }]);
+    expect(requests[index + 2].tools).toEqual([{ type: "deepseek_web_search" }]);
   }
-  expect(requests[3].messages.at(-1).content).toBe("不联网的普通提问");
-  expect(requests[3].tools?.some((tool: any) => tool.type === "deepseek_web_search") ?? false).toBe(false);
-  expect(requests[4].messages.at(-1).content).toBe(SELECTED_TEXT);
-  expect(requests[4].tools).toEqual([{ type: "deepseek_web_search" }]);
+  expect(requests[4].messages.at(-1).content).toBe("不联网的普通提问");
+  expect(requests[4].tools?.some((tool: any) => tool.type === "deepseek_web_search") ?? false).toBe(false);
+  for (const request of requests.slice(5)) {
+    expect(request.messages.at(-1).content).toBe(SELECTED_TEXT);
+    expect(request.tools).toEqual([{ type: "deepseek_web_search" }]);
+  }
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 

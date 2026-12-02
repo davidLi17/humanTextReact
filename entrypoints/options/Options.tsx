@@ -69,7 +69,6 @@ interface Settings {
   showNativeFollowUp: boolean;
   contextualSelectionEnabled: boolean;
   selectionWebCheck?: boolean;
-  prismModeEnabled: boolean;
   logLevel: LogLevel;
   theme: ThemeMode;
   fontScalePercent: number;
@@ -1169,13 +1168,14 @@ function Options() {
                   <input
                     type="checkbox"
                     id="selectionWebCheck"
+                    className="switch-input"
                     checked={canUseDeepSeekWeb(settings) && settings.selectionWebCheck === true}
                     disabled={!canUseDeepSeekWeb(settings)}
                     onChange={(event) => handleInputChange("selectionWebCheck", event.target.checked)}
                   />
                   <label htmlFor="selectionWebCheck" className="switch-label"></label>
                 </div>
-                <p>仅支持 DeepSeek 官方 Flash，默认关闭。开启后快捷键、右键和选区浮窗翻译可联网；只发送选中文字，不带页面地址或段落。查看旧标注不联网。</p>
+                <div className="setting-hint">仅支持 DeepSeek 官方 Flash，默认关闭。开启后，每次通过快捷键、右键或选区浮窗发起翻译都会请求联网查证；只发送选中文字，不带页面地址或段落。查看旧标注不联网。</div>
               </div>
               <div className="setting-item">
                 <label htmlFor="genUiEnabled">自动交互讲解</label>
@@ -1259,30 +1259,6 @@ function Options() {
                 </div>
               </div>
 
-              <div className="setting-item">
-                <label htmlFor="prismModeEnabled">多维视角三棱镜模式</label>
-                <div className="switch-container">
-                  <input
-                    type="checkbox"
-                    id="prismModeEnabled"
-                    checked={settings.prismModeEnabled ?? false}
-                    onChange={(e) =>
-                      handleInputChange(
-                        "prismModeEnabled",
-                        e.target.checked
-                      )
-                    }
-                    className="switch-input"
-                  />
-                  <label
-                    htmlFor="prismModeEnabled"
-                    className="switch-label"
-                  ></label>
-                </div>
-                <div className="setting-hint">
-                  默认关闭。关闭时仅走原生态链路（仅带上用户自定义系统提示词与问题）；开启后，模型将输出“🍼 直白人话”、“👔 向上汇报”、“🔪 犀利真相”三段视角与周报一键复制。
-                </div>
-              </div>
             </section>
 
             <section className="settings-section" data-category="interaction">
