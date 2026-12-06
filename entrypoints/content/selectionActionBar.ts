@@ -24,6 +24,12 @@ import {
   type SelectionContext,
 } from "@/entrypoints/shared/selectionContext";
 import { extractSelectionContext } from "./selectionContextExtractor";
+import {
+  collectSelectionShadowRoots,
+  getComposedParent,
+  readSelectionSnapshot,
+  type SelectionSnapshot,
+} from "./selectionSnapshot";
 
 import { appendNativeFollowUp, nativeFollowUpSite, type NativeChatSite } from "./nativeFollowUp";
 
@@ -99,12 +105,13 @@ export function isEditableElement(target: any): boolean {
       current.isContentEditable ||
       (typeof current.getAttribute === "function" &&
         (current.getAttribute("contenteditable") === "true" ||
-          current.getAttribute("contenteditable") === ""))
+          current.getAttribute("contenteditable") === "" ||
+          current.getAttribute("contenteditable") === "plaintext-only"))
     ) {
       return true;
     }
 
-    current = current.parentElement || current.parentNode;
+    current = getComposedParent(current);
   }
 
   return false;
@@ -141,7 +148,7 @@ export function isInsideTranslatorElement(target: any): boolean {
       return true;
     }
 
-    current = current.parentElement || current.parentNode;
+    current = getComposedParent(current);
   }
 
   return false;
@@ -157,6 +164,10 @@ export function isSelectionInsideExcludedElement(selection: any): boolean {
   const range = selection.getRangeAt(0);
   if (!range) return true;
 
+  return isRangeInsideExcludedElement(range);
+}
+
+function isRangeInsideExcludedElement(range: Range): boolean {
   const start = range.startContainer;
   const end = range.endContainer;
   const common = range.commonAncestorContainer;
@@ -278,6 +289,7 @@ export class SelectionActionBar {
   private destroyed = false;
   private cleanupFns: Array<() => void> = [];
   private fontScaleNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+  private selectionShadowRoots = new Set<ShadowRoot>();
   private readonly fontScaleController = new FontScaleController({
     apply: (value) => {
       if (this.container) applyFontScale(this.container, value);
@@ -342,7 +354,8 @@ export class SelectionActionBar {
     text: string,
     rect: RectLike,
     targetWindow?: Window,
-    targetDocument?: Document
+    targetDocument?: Document,
+    selectionSnapshot?: SelectionSnapshot
   ): void {
     if (this.destroyed) return;
     if (!isValidSelectionText(text)) {
@@ -367,7 +380,7 @@ export class SelectionActionBar {
     const envelope = createSelectionEnvelope(
       text,
       this.showSelectionToolbar && this.contextualSelectionEnabled && win
-        ? extractSelectionContext(doc, win, text)
+        ? extractSelectionContext(doc, win, text, selectionSnapshot)
         : undefined
     );
     this.currentSelectedText = envelope.text;
@@ -432,6 +445,7 @@ export class SelectionActionBar {
     this.hide();
     this.cleanupFns.forEach((fn) => fn());
     this.cleanupFns = [];
+    this.selectionShadowRoots.clear();
     this.settingsCleanup?.();
     this.settingsCleanup = null;
     this.systemThemeCleanup?.();
@@ -641,7 +655,8 @@ export class SelectionActionBar {
     text: string,
     mousePosition: { left: number; top: number },
     win?: Window,
-    doc?: Document
+    doc?: Document,
+    selectionSnapshot?: SelectionSnapshot
   ): Promise<void> {
     if (!isValidSelectionText(text)) return;
     logger.log("按住 Alt/Option 划选即译触发", {
@@ -657,7 +672,7 @@ export class SelectionActionBar {
     const envelope = createSelectionEnvelope(
       text,
       this.contextualSelectionEnabled && targetDoc && targetWin
-        ? extractSelectionContext(targetDoc, targetWin, text)
+        ? extractSelectionContext(targetDoc, targetWin, text, selectionSnapshot)
         : undefined
     );
     const selectionContext = envelope.selectionContext;
@@ -804,11 +819,30 @@ export class SelectionActionBar {
     doc: Document,
     win: Window
   ): void {
+    const eventPath = (event: MouseEvent): EventTarget[] =>
+      typeof event.composedPath === "function" ? event.composedPath() : [event.target!];
+    const isToolbarEvent = (path: EventTarget[]): boolean =>
+      Boolean(this.container && path.some((target) =>
+        target === this.container ||
+        ((target as Node)?.nodeType && this.container!.contains(target as Node))
+      ));
+    const isExcludedEvent = (path: EventTarget[]): boolean =>
+      path.some((target) => isEditableElement(target) || isInsideTranslatorElement(target));
+    let selectionStartedInExcludedElement = false;
+    let mouseUpTimer: ReturnType<typeof setTimeout> | undefined;
     const handleMouseUp = (e: MouseEvent) => {
+      const path = eventPath(e);
       // 若在操作条自身内部松开，不做响应
-      if (this.container && this.container.contains(e.target as Node)) {
+      if (isToolbarEvent(path)) {
         return;
       }
+      // Form-control selections can leave a stale DOM Range or rescope to a shadow root.
+      if (selectionStartedInExcludedElement || isExcludedEvent(path)) {
+        clearTimeout(mouseUpTimer);
+        this.hide();
+        return;
+      }
+      collectSelectionShadowRoots(path, this.selectionShadowRoots);
 
       const isAltKey = Boolean(e.altKey);
       const mousePosition = {
@@ -817,16 +851,17 @@ export class SelectionActionBar {
       };
 
       // 等待浏览器的 selection 变更同步
-      setTimeout(() => {
-        const selection = win.getSelection();
-        if (!selection || isSelectionInsideExcludedElement(selection)) {
+      clearTimeout(mouseUpTimer);
+      mouseUpTimer = setTimeout(() => {
+        const selection = readSelectionSnapshot(doc, win, this.selectionShadowRoots);
+        if (!selection || isRangeInsideExcludedElement(selection.range)) {
           if (this.isVisible) {
             this.hide();
           }
           return;
         }
 
-        const text = selection.toString().trim();
+        const text = selection.text;
         if (!isValidSelectionText(text)) {
           if (this.isVisible) {
             this.hide();
@@ -834,7 +869,7 @@ export class SelectionActionBar {
           return;
         }
 
-        const range = selection.getRangeAt(0);
+        const range = selection.range;
         const rect = range.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) {
           if (this.isVisible) {
@@ -848,17 +883,23 @@ export class SelectionActionBar {
           if (this.isVisible) {
             this.hide();
           }
-          void this.triggerInstantAltTranslation(text, mousePosition, win, doc);
+          void this.triggerInstantAltTranslation(text, mousePosition, win, doc, selection);
           return;
         }
 
-        this.show(text, rect, win, doc);
+        this.show(text, rect, win, doc, selection);
       }, 10);
     };
 
     const handleMouseDown = (e: MouseEvent) => {
+      const path = eventPath(e);
+      if (isToolbarEvent(path)) return;
+      selectionStartedInExcludedElement = isExcludedEvent(path);
+      clearTimeout(mouseUpTimer);
+      this.selectionShadowRoots.clear();
+      collectSelectionShadowRoots(path, this.selectionShadowRoots);
       // 点击外部空白区域隐藏
-      if (this.container && !this.container.contains(e.target as Node)) {
+      if (this.container) {
         this.hide();
       }
     };
@@ -889,8 +930,8 @@ export class SelectionActionBar {
     };
 
     const handleSelectionChange = () => {
-      const selection = win.getSelection();
-      if (!selection || !selection.toString().trim()) {
+      const selection = readSelectionSnapshot(doc, win, this.selectionShadowRoots);
+      if (!selection || isRangeInsideExcludedElement(selection.range)) {
         if (this.isVisible) {
           this.hide();
         }
@@ -905,6 +946,7 @@ export class SelectionActionBar {
     doc.addEventListener("selectionchange", handleSelectionChange);
 
     this.cleanupFns.push(() => {
+      clearTimeout(mouseUpTimer);
       win.removeEventListener("mouseup", handleMouseUp);
       doc.removeEventListener("mousedown", handleMouseDown);
       win.removeEventListener("scroll", handleScroll, { capture: true });
