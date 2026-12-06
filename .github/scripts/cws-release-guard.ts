@@ -38,21 +38,13 @@ function versions(revision: Revision | undefined): string[] {
   return [...new Set(channels.map((channel) => channel.crxVersion!))];
 }
 
-function numericVersion(version: string): number[] {
-  if (!/^\d+(\.\d+){0,3}$/.test(version)) throw new Error(`Invalid extension version: ${version}`);
-  const parts = version.split(".").map(Number);
-  if (parts.some((part) => part > 65535)) throw new Error(`Invalid extension version: ${version}`);
-  return Array.from({ length: 4 }, (_, index) => parts[index] ?? 0);
-}
-
 function verifyOptIn(config: ReleaseGuardConfig): void {
+  if (config.replacePendingVersion !== "26.12.6" || config.packageVersion !== "26.12.6.1") {
+    throw new Error("Review replacement is authorized only for 26.12.6 to 26.12.6.1");
+  }
   if (config.eventName !== "workflow_dispatch" || config.refType !== "tag" || config.refName !== `v${config.packageVersion}`) {
     throw new Error("Pending-review replacement requires workflow_dispatch on the exact packaged version tag");
   }
-  const expected = numericVersion(config.replacePendingVersion);
-  const target = numericVersion(config.packageVersion);
-  const changed = target.findIndex((part, index) => part !== expected[index]);
-  if (changed < 0 || target[changed] < expected[changed]) throw new Error("Replacement package must have a newer version");
   if (!config.publisherId || !config.itemId) throw new Error("Missing expected publisher/item identity");
 }
 

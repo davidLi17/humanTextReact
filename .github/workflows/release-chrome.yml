@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       replace_pending_version:
-        description: "仅替换此精确待审版本（空值保持默认阻断）"
+        description: "本轮仅以26.12.6.1替换26.12.6（空值保持待审阻断）"
         required: false
         default: ""
         type: string

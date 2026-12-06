@@ -58,6 +58,14 @@ describe("Chrome Web Store explicit pending-review replacement guard", () => {
     expect(await guardRelease(config, f.io)).toEqual({ decision: "upload", version: "26.12.6.1", cancelAttemptedFor: "26.12.6" });
     expect(f.counts()).toEqual({ reads: 3, cancellations: 1 });
   });
+  test.each([
+    { replacePendingVersion: "26.12.5", pendingVersion: "26.12.5", packageVersion: "26.12.6.1" },
+    { replacePendingVersion: "26.12.6", pendingVersion: "26.12.6", packageVersion: "26.12.6.2" },
+  ])("rejects every otherwise valid version pair outside this task before network access: %j", async (values) => {
+    const f = fixture([status("PENDING_REVIEW", values.pendingVersion)]);
+    await expect(guardRelease({ ...config, ...values, refName: `v${values.packageVersion}` }, f.io)).rejects.toThrow("authorized only");
+    expect(f.counts()).toEqual({ reads: 0, cancellations: 0 });
+  });
   test.each(["identity", "version", "channels", "missing-channel-version", "unknown-state"])("rejects ambiguous or unrelated pending submission: %s", async (kind) => {
     const value = status();
     if (kind === "identity") value.name = "publishers/other/items/fixture-item";
