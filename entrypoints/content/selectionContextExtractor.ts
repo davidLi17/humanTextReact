@@ -2,6 +2,11 @@ import {
   normalizeSelectionContext,
   type SelectionContext,
 } from "@/entrypoints/shared/selectionContext";
+import {
+  getComposedParent,
+  readSelectionSnapshot,
+  type SelectionSnapshot,
+} from "./selectionSnapshot";
 
 export const CONTEXT_BLOCK_SELECTOR = "p,li,blockquote,pre,td,th";
 const NOISE_SELECTOR =
@@ -14,13 +19,22 @@ function toElement(node: Node | null): Element | null {
   if (!node) return null;
   return node.nodeType === 1
     ? (node as Element)
-    : node.parentElement;
+    : node.parentElement || (node as ShadowRoot).host || null;
+}
+
+function findContextBlock(element: Element): Element | null {
+  const semanticBlock = element.closest(CONTEXT_BLOCK_SELECTOR);
+  if (semanticBlock) return semanticBlock;
+  // Rich-text web components commonly render their paragraph in a div inside a shadow root.
+  const root = element.getRootNode?.() as ShadowRoot | undefined;
+  return root?.host ? element.closest("div") : null;
 }
 
 export function isUnsafeOrHidden(element: Element, win: Window): boolean {
   if (element.closest(NOISE_SELECTOR)) return true;
   let current: Element | null = element;
   while (current) {
+    if (current.matches(NOISE_SELECTOR)) return true;
     const contentEditable = current.getAttribute?.("contenteditable");
     if (
       (current as HTMLElement).isContentEditable ||
@@ -40,7 +54,7 @@ export function isUnsafeOrHidden(element: Element, win: Window): boolean {
     ) {
       return true;
     }
-    current = current.parentElement;
+    current = toElement(getComposedParent(current));
   }
   return false;
 }
@@ -101,17 +115,17 @@ export function collectVisibleContextText(
 export function extractSelectionContext(
   doc: Document = document,
   win: Window = window,
-  expectedSelectedText?: string
+  expectedSelectedText?: string,
+  selectionSnapshot?: SelectionSnapshot
 ): SelectionContext | undefined {
   try {
     if (win.top !== win.self) return undefined;
-    const selection = win.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
+    const selection = selectionSnapshot || readSelectionSnapshot(doc, win);
+    if (!selection) {
       return undefined;
     }
 
-    const range = selection.getRangeAt(0);
-    const selectedText = selection.toString().trim();
+    const { range, text: selectedText } = selection;
     if (!selectedText || (expectedSelectedText && selectedText !== expectedSelectedText.trim())) {
       return undefined;
     }
@@ -133,8 +147,8 @@ export function extractSelectionContext(
       return undefined;
     }
 
-    const startBlock = startElement.closest(CONTEXT_BLOCK_SELECTOR);
-    const endBlock = endElement.closest(CONTEXT_BLOCK_SELECTOR);
+    const startBlock = findContextBlock(startElement);
+    const endBlock = findContextBlock(endElement);
     if (!startBlock || startBlock !== endBlock || isUnsafeOrHidden(startBlock, win)) {
       return undefined;
     }

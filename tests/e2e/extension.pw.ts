@@ -1,5 +1,5 @@
 import { expect, test as base, chromium, type BrowserContext } from "@playwright/test";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -105,6 +105,27 @@ async function startFixtureServer(): Promise<LocalFixtureServer> {
     if (url.pathname === "/long-article") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(longArticleHtml());
+      return;
+    }
+
+    if (url.pathname === "/shadow-comments") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      response.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+        <title>嵌套 Shadow DOM 评论选区</title>
+        <style>body { margin: 48px; font: 20px/1.8 sans-serif; } bili-comments { display:block; margin-top:160px; }</style>
+        <h1>评论选区回归夹具</h1><p>外部正文干扰标记不应进入评论段落。</p><bili-comments></bili-comments>
+        <script>
+          const comments = document.querySelector('bili-comments').attachShadow({mode:'open'});
+          comments.innerHTML = '<bili-comment-thread-renderer></bili-comment-thread-renderer>';
+          const thread = comments.querySelector('bili-comment-thread-renderer').attachShadow({mode:'open'});
+          thread.innerHTML = '<bili-rich-text></bili-rich-text>';
+          const rich = thread.querySelector('bili-rich-text').attachShadow({mode:'open'});
+          rich.innerHTML = '<style>:host { display:block; padding:32px; border:1px solid #bbb; } p { margin:0 0 24px; } input,textarea { font:inherit; width:700px; display:block; }</style>' +
+            '<p id="shadow-paragraph">项目讨论时，<span id="shadow-selection">${SELECTED_TEXT}</span>，这样可以避免协作双方对目标理解不一致。</p>' +
+            '<input id="shadow-input" value="输入框内容不应触发操作条">' +
+            '<textarea id="shadow-textarea">文本域内容不应触发操作条</textarea>' +
+            '<p contenteditable="true" id="shadow-editable"><span id="shadow-editable-selection">可编辑区内容不应触发操作条</span></p>';
+        </script></html>`);
       return;
     }
 
@@ -415,6 +436,126 @@ async function createVisibleRangeSelection(page: import("@playwright/test").Page
   });
   await expect(page.locator(".translator-action-bar")).toBeVisible();
 }
+
+async function dragSelectText(page: import("@playwright/test").Page, selector: string) {
+  const target = page.locator(selector);
+  await target.scrollIntoViewIfNeeded();
+  // Start a fresh selection; dragging inside existing highlighting starts native text drag-and-drop.
+  await page.mouse.click(8, 8);
+  const box = await target.boundingBox();
+  if (!box) throw new Error(`没有可见的拖选目标: ${selector}`);
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 16 });
+  await page.mouse.up();
+}
+
+test("嵌套 open shadow 评论真实拖选定位、三个操作、段落上下文及编辑区排除", async ({ harness }, testInfo) => {
+  const article = await harness.context.newPage();
+  await article.goto(`${harness.server.baseUrl}/shadow-comments`);
+  await expect(article.locator("#translator-popup-style")).toHaveCount(1);
+  const toolbar = article.getByRole("toolbar", { name: "人话翻译快捷操作" });
+  const selectComment = async () => {
+    await article.bringToFront();
+    await dragSelectText(article, "#shadow-selection");
+    await expect(toolbar).toBeVisible();
+    expect(await article.evaluate(() => window.getSelection()?.toString())).toBe(SELECTED_TEXT);
+  };
+  await selectComment();
+  const geometry = await article.locator("#shadow-selection").evaluate((element) => {
+    const roots: ShadowRoot[] = [];
+    let node: Node = element;
+    while (node.getRootNode() instanceof ShadowRoot) {
+      const root = node.getRootNode() as ShadowRoot;
+      roots.push(root);
+      node = root.host;
+    }
+    const selection = window.getSelection()!;
+    const composed = selection.getComposedRanges({ shadowRoots: roots })[0];
+    const range = document.createRange();
+    range.setStart(composed.startContainer, composed.startOffset);
+    range.setEnd(composed.endContainer, composed.endOffset);
+    const rect = range.getBoundingClientRect();
+    return { rootCount: roots.length, startText: composed.startContainer.textContent, selected: range.toString(), rect: rect.toJSON() };
+  });
+  expect(geometry.rootCount).toBe(3);
+  expect(geometry.startText).toBe(SELECTED_TEXT);
+  expect(geometry.selected).toBe(SELECTED_TEXT);
+  const bar = await toolbar.boundingBox();
+  expect(bar).toBeTruthy();
+  const verticalGap = Math.max(geometry.rect.top - (bar!.y + bar!.height), bar!.y - geometry.rect.bottom, 0);
+  expect(verticalGap).toBeLessThanOrEqual(20);
+  expect(bar!.x + bar!.width).toBeGreaterThan(geometry.rect.left);
+  expect(bar!.x).toBeLessThan(geometry.rect.right);
+  const geometryPath = testInfo.outputPath("nested-shadow-geometry.json");
+  await writeFile(geometryPath, JSON.stringify({ ...geometry, toolbar: bar, verticalGap }, null, 2));
+  await testInfo.attach("shadow-selection-geometry", { path: geometryPath, contentType: "application/json" });
+  const screenshotPath = testInfo.outputPath("nested-shadow-toolbar.png");
+  await article.screenshot({ path: screenshotPath, fullPage: true });
+  await testInfo.attach("nested-shadow-toolbar", { path: screenshotPath, contentType: "image/png" });
+
+  await harness.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: harness.server.baseUrl });
+  await toolbar.getByRole("button", { name: "复制", exact: true }).click();
+  expect(await article.evaluate(() => navigator.clipboard.readText())).toBe(SELECTED_TEXT);
+  await expect(toolbar).toBeHidden();
+  await selectComment();
+  await toolbar.getByRole("button", { name: "浮窗翻译", exact: true }).click();
+  await expect(article.locator(".translator-translated-text")).toContainText("本地浮窗翻译结果");
+  await expect.poll(() => harness.server.modelRequests.length).toBe(1);
+  const messages = JSON.stringify(harness.server.modelRequests[0].body.messages);
+  expect(messages).toContain("<current_paragraph>");
+  expect(messages).toContain(CONTEXTUAL_PARAGRAPH);
+  expect(messages).not.toContain("外部正文干扰标记");
+
+  await article.reload();
+  await expect(article.locator("#translator-popup-style")).toHaveCount(1);
+  await selectComment();
+  await toolbar.getByRole("button", { name: "侧边栏追问", exact: true }).click();
+  const worker = harness.context.serviceWorkers()[0];
+  const readPending = () => worker.evaluate(async () => {
+    const stored = await (globalThis as any).chrome.storage.local.get(null);
+    return Object.entries(stored).find(([key]) => key.startsWith("pendingSidepanelText"))?.[1];
+  });
+  await expect.poll(readPending).toMatchObject({ text: SELECTED_TEXT, selectionContext: { paragraph: CONTEXTUAL_PARAGRAPH } });
+  const pending = await readPending() as { tabId: number };
+  // Headless Chromium exposes the extension document as a page, not native browser chrome.
+  const sidepanel = await harness.context.newPage();
+  await sidepanel.goto(`chrome-extension://${harness.extensionId}/sidepanel.html?tabId=${pending.tabId}`);
+  const composer = sidepanel.getByPlaceholder("输入追问、黑话术语或指令", { exact: false });
+  await expect(composer).toHaveValue(SELECTED_TEXT);
+  await sidepanel.getByRole("button", { name: "发送", exact: true }).click();
+  await expect.poll(() => harness.server.modelRequests.length).toBe(2);
+  const sidepanelMessages = JSON.stringify(harness.server.modelRequests[1].body.messages);
+  expect(sidepanelMessages).toContain(SELECTED_TEXT);
+  expect(sidepanelMessages).toContain(CONTEXTUAL_PARAGRAPH);
+  expect(sidepanelMessages).not.toContain("外部正文干扰标记");
+  await sidepanel.close();
+  await article.bringToFront();
+
+  for (const selector of ["#shadow-input", "#shadow-textarea"]) {
+    await dragSelectText(article, selector);
+    expect(await article.locator(selector).evaluate((element) => {
+      const field = element as HTMLInputElement;
+      return field.value.slice(field.selectionStart!, field.selectionEnd!);
+    })).not.toBe("");
+    await article.evaluate(() => new Promise((resolve) => setTimeout(resolve, 40)));
+    await expect(toolbar).toBeHidden();
+  }
+  await dragSelectText(article, "#shadow-editable-selection");
+  expect(await article.evaluate(() => getSelection()?.toString())).toBe("可编辑区内容不应触发操作条");
+  await article.evaluate(() => new Promise((resolve) => setTimeout(resolve, 40)));
+  await expect(toolbar).toBeHidden();
+
+  await article.goto(`${harness.server.baseUrl}/article`);
+  await expect(article.locator("#translator-popup-style")).toHaveCount(1);
+  await dragSelectText(article, "#selection-text");
+  await expect(toolbar).toBeVisible();
+  await toolbar.getByRole("button", { name: "浮窗翻译", exact: true }).click();
+  await expect(article.locator(".translator-translated-text")).toContainText("本地浮窗翻译结果");
+  await expect.poll(() => harness.server.modelRequests.length).toBe(3);
+  expect(JSON.stringify(harness.server.modelRequests[2].body.messages)).toContain(CONTEXTUAL_PARAGRAPH);
+  expect(harness.unexpectedExternalRequests).toEqual([]);
+});
 
 test("首次设置测试成功后可从示例网页完成划词解释", async ({ harness }) => {
   const options = await harness.context.newPage();
