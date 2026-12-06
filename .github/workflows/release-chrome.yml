@@ -5,6 +5,12 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      replace_pending_version:
+        description: "仅替换此精确待审版本（空值保持默认阻断）"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -103,37 +109,19 @@ jobs:
         run: |
           bun run .github/scripts/cws-auth.ts
 
-      # 商店同一时间只允许一个版本处于审核状态。撞上时上传会返回 HTTP 400
-      # NOT_UPDATEABLE「You may not edit or publish an item that is in review.」，
-      # 表现为 curl 退出码 22 加一坨 JSON，翻日志才知道发生了什么。
-      # 这里提前查一次状态，把它变成一句能看懂的话。
+      # Default/tag releases retain the existing pending-review block. A manual dispatch
+      # may replace only an explicitly named version after all release checks passed.
       - name: Check store state before upload
+        id: store_guard
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PACKAGE_VERSION: ${{ steps.package.outputs.version }}
+          REPLACE_PENDING_VERSION: ${{ inputs.replace_pending_version || '' }}
         run: |
-          set -euo pipefail
-          API_BASE="https://chromewebstore.googleapis.com"
-          ITEM="publishers/${CWS_PUBLISHER_ID}/items/${CWS_EXTENSION_ID}"
-
-          # 查询本身失败不阻断发布（可能只是瞬时网络问题），由上传步骤兜底。
-          if ! curl --fail-with-body --silent --show-error \
-            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
-            "${API_BASE}/v2/${ITEM}:fetchStatus" > /tmp/cws-preflight.json; then
-            echo "::warning::无法查询商店状态，跳过预检（不影响后续上传）"
-            exit 0
-          fi
-
-          STATE="$(jq -r '.submittedItemRevisionStatus.state // empty' /tmp/cws-preflight.json)"
-          echo "submittedItemRevisionStatus.state = ${STATE:-（无已提交版本）}"
-
-          if [[ "$STATE" == "PENDING_REVIEW" ]]; then
-            echo "::error::商店里已有版本正在审核中（PENDING_REVIEW），本次无法上传。"
-            echo "::error::Chrome Web Store 同一时间只允许一个版本处于审核状态。"
-            echo "::error::处理方式：等上一个版本审核结束后，在 Actions 页面点 Re-run jobs 重跑本次运行（无需重新打 tag）。"
-            exit 1
-          fi
+          bun run .github/scripts/cws-release-guard.ts
 
       - name: Upload package to Chrome Web Store
+        if: steps.store_guard.outputs.skip_upload != 'true'
         id: upload
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
@@ -199,6 +187,7 @@ jobs:
           esac
 
       - name: Submit update for review and automatic publication
+        if: steps.store_guard.outputs.skip_upload != 'true'
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |

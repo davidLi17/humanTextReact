@@ -103,6 +103,7 @@ describe("shadow selection snapshot", () => {
     doc.body.appendChild(article);
     const selectedRange = doc.createRange();
     selectedRange.selectNodeContents(article);
+    selectedRange.getBoundingClientRect = () => ({ top: 200, bottom: 220, left: 400, right: 500, width: 100, height: 20 } as DOMRect);
     // Browser-visible Selection text preserves rendered line breaks; Range text concatenates nodes.
     expect(selectedRange.toString()).not.toBe(selectedText);
     const selection = {
@@ -112,8 +113,12 @@ describe("shadow selection snapshot", () => {
       focusNode: selectedRange.endContainer,
       toString: () => selectedText,
       getRangeAt: () => selectedRange,
-      getComposedRanges: () => [selectedRange],
+      getComposedRanges: () => { composedCalls += 1; return [selectedRange]; },
     };
+    let composedCalls = 0;
+    const unrelatedHost = doc.createElement("unrelated-component");
+    unrelatedHost.attachShadow({ mode: "open" }).innerHTML = "<p>无关的 Shadow 正文</p>";
+    doc.body.appendChild(unrelatedHost);
     Object.defineProperty(win, "getSelection", { value: () => selection });
     const createRange = doc.createRange.bind(doc);
     doc.createRange = () => {
@@ -134,6 +139,9 @@ describe("shadow selection snapshot", () => {
       expect(bar.getIsVisible()).toBe(true);
       expect(bar.getSelectedText()).toBe(selection.toString());
       expect(bar.getSelectedText()).not.toBe(selectedRange.toString());
+      expect(bar.getContainer()?.style.left).toBe("355px");
+      expect(bar.getContainer()?.style.top).toBe("158px");
+      expect(composedCalls).toBe(0);
     } finally {
       bar.destroy();
     }
@@ -154,6 +162,13 @@ describe("shadow selection snapshot", () => {
     expect(readSelectionSnapshot(fixture.doc, fixture.win)?.text).toBe("对齐颗粒度");
   });
 
+  test("recovers a collapsed non-empty native selection redirected to the actual shadow host", () => {
+    const fixture = nestedSelection();
+    fixture.selection.anchorNode = fixture.parent.host;
+    fixture.selection.focusNode = fixture.parent.host;
+    expect(readSelectionSnapshot(fixture.doc, fixture.win)?.text).toBe("对齐颗粒度");
+  });
+
   test("retains native selection when composed API is unavailable or rejects options", () => {
     const fixture = nestedSelection();
     const range = fixture.doc.createRange();
@@ -162,6 +177,8 @@ describe("shadow selection snapshot", () => {
     Object.assign(fixture.selection, {
       isCollapsed: false,
       rangeCount: 1,
+      anchorNode: fixture.node,
+      focusNode: fixture.node,
       toString: () => "对齐颗粒度",
       getRangeAt: () => range,
       getComposedRanges: undefined,

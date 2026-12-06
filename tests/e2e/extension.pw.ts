@@ -608,6 +608,89 @@ test("嵌套 open shadow 评论真实拖选定位、三个操作、段落上下�
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 
+test("普通页面保持原生文字、Range定位与编辑区排除且不读取合成选区", async ({ harness }, testInfo) => {
+  const article = await harness.context.newPage();
+  const cdp = await harness.context.newCDPSession(article);
+  const contexts: Array<{ id: number; name: string; origin: string; auxData?: { type?: string } }> = [];
+  cdp.on("Runtime.executionContextCreated", ({ context }) => contexts.push(context));
+  cdp.on("Runtime.executionContextsCleared", () => { contexts.length = 0; });
+  await cdp.send("Runtime.enable");
+  await article.goto(`${harness.server.baseUrl}/article`);
+  await expect(article.locator("#translator-popup-style")).toHaveCount(1);
+  let contentWorldId: number | undefined;
+  for (const context of contexts.filter((candidate) => candidate.auxData?.type === "isolated")) {
+    const owner = await cdp.send("Runtime.evaluate", {
+      contextId: context.id,
+      expression: 'typeof chrome === "undefined" ? null : chrome.runtime?.id',
+      returnByValue: true,
+    });
+    if (owner.result.value === harness.extensionId) contentWorldId = context.id;
+  }
+  expect(contentWorldId, "the extension's own isolated execution context").toBeDefined();
+  const evaluateInContentWorld = async (expression: string) => {
+    const result = await cdp.send("Runtime.evaluate", { contextId: contentWorldId, expression, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  };
+  await evaluateInContentWorld(`(() => {
+    const original = Selection.prototype.getComposedRanges;
+    if (typeof original !== "function") throw new Error("This browser must expose getComposedRanges");
+    globalThis.__humantextSelectionApiProbe = { calls: 0, original };
+    Selection.prototype.getComposedRanges = function (...args) {
+      globalThis.__humantextSelectionApiProbe.calls++;
+      return Reflect.apply(original, this, args);
+    };
+  })()`);
+  try {
+    await article.evaluate(() => {
+      const unrelated = document.createElement("div");
+      unrelated.id = "unrelated-shadow-host";
+      unrelated.attachShadow({ mode: "open" }).innerHTML = "<p>无关的网页组件</p>";
+      document.body.append(unrelated);
+      const form = document.createElement("div");
+      form.innerHTML = '<input id="ordinary-input" value="普通输入框内容"><textarea id="ordinary-textarea" style="font:20px/1.8 sans-serif">普通文本域内容</textarea><p contenteditable="true"><span id="ordinary-editable">普通可编辑内容</span></p>';
+      document.body.append(form);
+    });
+    const toolbar = article.getByRole("toolbar", { name: "人话翻译快捷操作" });
+    await dragSelectText(article, "#selection-text");
+    await expect(toolbar).toBeVisible();
+    const native = await article.evaluate(() => {
+      const selection = getSelection()!;
+      return { text: selection.toString().trim(), rect: selection.getRangeAt(0).getBoundingClientRect().toJSON() };
+    });
+    expect(native.text).toBe(SELECTED_TEXT);
+    const bounds = await toolbar.boundingBox();
+    expect(bounds).toBeTruthy();
+    expect(Math.max(native.rect.top - (bounds!.y + bounds!.height), bounds!.y - native.rect.bottom, 0)).toBeLessThanOrEqual(20);
+    expect(bounds!.x).toBeLessThan(native.rect.right);
+    expect(bounds!.x + bounds!.width).toBeGreaterThan(native.rect.left);
+    await article.screenshot({ path: testInfo.outputPath("ordinary-native-selection.png"), fullPage: true });
+    await harness.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: harness.server.baseUrl });
+    await toolbar.getByRole("button", { name: "复制", exact: true }).click();
+    expect(await article.evaluate(() => navigator.clipboard.readText())).toBe(native.text);
+    await expect(toolbar).toBeHidden();
+    for (const selector of ["#ordinary-input", "#ordinary-textarea", "#ordinary-editable"]) {
+      await dragSelectText(article, selector);
+      expect(await article.locator(selector).evaluate((element) => {
+        if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+          return element.value.slice(element.selectionStart!, element.selectionEnd!);
+        }
+        return getSelection()?.toString();
+      })).not.toBe("");
+      await article.evaluate(() => new Promise((resolveDelay) => setTimeout(resolveDelay, 40)));
+      await expect(toolbar).toBeHidden();
+    }
+    const calls = await evaluateInContentWorld("globalThis.__humantextSelectionApiProbe.calls");
+    expect(calls).toBe(0);
+    const proofPath = testInfo.outputPath("ordinary-native-selection.json");
+    await writeFile(proofPath, JSON.stringify({ extensionId: harness.extensionId, isolatedContextId: contentWorldId, getComposedRangesCalls: calls, native, toolbar: bounds }, null, 2));
+    await testInfo.attach("ordinary-native-selection", { path: proofPath, contentType: "application/json" });
+  } finally {
+    await evaluateInContentWorld("Selection.prototype.getComposedRanges = globalThis.__humantextSelectionApiProbe.original");
+    await cdp.detach();
+  }
+});
+
 test("普通网页跨行选区复制和浮窗保留渲染换行并排除隐藏文字", async ({ harness }, testInfo) => {
   await patchExtensionSettings(harness, { contextualSelectionEnabled: false });
   const article = await harness.context.newPage();

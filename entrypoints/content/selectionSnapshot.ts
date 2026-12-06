@@ -8,6 +8,11 @@ export function getComposedParent(node: Node): Node | null {
   return node.parentNode || (node as ShadowRoot).host || null;
 }
 
+export function isNodeInShadowTree(node: Node | null | undefined): boolean {
+  const root = node?.getRootNode?.() as ShadowRoot | undefined;
+  return Boolean(root?.host);
+}
+
 /** Keep roots scoped to the current pointer interaction, without scanning the page. */
 export function collectSelectionShadowRoots(
   path: EventTarget[],
@@ -22,6 +27,28 @@ export function collectSelectionShadowRoots(
   }
 }
 
+/** Only inspect actual endpoints and roots on the current pointer path. */
+export function getSelectionShadowRoots(
+  selection: Selection | null,
+  shadowRoots: Iterable<ShadowRoot> = []
+): Set<ShadowRoot> {
+  const roots = new Set(shadowRoots);
+  for (const endpoint of [selection?.anchorNode, selection?.focusNode]) {
+    let node = endpoint;
+    while (node) {
+      collectSelectionShadowRoots([node], roots);
+      const root = node.getRootNode?.() as ShadowRoot | undefined;
+      node = root?.host || null;
+    }
+    // A non-empty but collapsed native selection on a host is a redirected shadow selection.
+    const redirectedRoot = (endpoint as Element | null)?.shadowRoot;
+    if (redirectedRoot?.mode === "open" && selection?.isCollapsed && selection.toString().trim()) {
+      roots.add(redirectedRoot);
+    }
+  }
+  return roots;
+}
+
 /** Resolve real selection endpoints before checking collapse, exclusion, or geometry. */
 export function readSelectionSnapshot(
   doc: Document,
@@ -31,17 +58,9 @@ export function readSelectionSnapshot(
   const selection = win.getSelection();
   if (!selection) return undefined;
 
-  const roots = new Set(shadowRoots);
-  for (const endpoint of [selection.anchorNode, selection.focusNode]) {
-    let node = endpoint;
-    while (node) {
-      collectSelectionShadowRoots([node], roots);
-      const root = node.getRootNode?.() as ShadowRoot | undefined;
-      node = root?.host || null;
-    }
-  }
+  const roots = getSelectionShadowRoots(selection, shadowRoots);
 
-  if (typeof selection.getComposedRanges === "function") {
+  if (roots.size > 0 && typeof selection.getComposedRanges === "function") {
     try {
       const [composed, ...otherRanges] = selection.getComposedRanges({
         shadowRoots: [...roots],
