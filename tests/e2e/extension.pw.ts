@@ -567,6 +567,57 @@ test("嵌套 open shadow 评论真实拖选定位、三个操作、段落上下�
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 
+test("普通网页跨行选区复制和浮窗保留渲染换行并排除隐藏文字", async ({ harness }, testInfo) => {
+  await patchExtensionSettings(harness, { contextualSelectionEnabled: false });
+  const article = await harness.context.newPage();
+  await article.goto(`${harness.server.baseUrl}/article`);
+  await expect(article.locator("#translator-popup-style")).toHaveCount(1);
+  await article.evaluate(() => {
+    const fixture = document.createElement("section");
+    fixture.style.cssText = "font:20px/1.8 sans-serif;margin:40px";
+    fixture.innerHTML = '<p><span id="rendered-start">第一行文字</span><br><span>第二行文字</span><span hidden>隐藏词不应复制</span></p><p><span id="rendered-end">第三段文字</span></p>';
+    document.body.prepend(fixture);
+  });
+  const toolbar = article.getByRole("toolbar", { name: "人话翻译快捷操作" });
+  const selectVisibleLines = async () => {
+    await article.mouse.click(8, 8);
+    const start = await article.locator("#rendered-start").boundingBox();
+    const end = await article.locator("#rendered-end").boundingBox();
+    expect(start).toBeTruthy();
+    expect(end).toBeTruthy();
+    await article.mouse.move(start!.x + 1, start!.y + start!.height / 2);
+    await article.mouse.down();
+    await article.mouse.move(end!.x + end!.width - 1, end!.y + end!.height / 2, { steps: 16 });
+    await article.mouse.up();
+    await expect(toolbar).toBeVisible();
+  };
+  await harness.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: harness.server.baseUrl });
+  await selectVisibleLines();
+  const selected = await article.evaluate(() => {
+    const selection = getSelection()!;
+    return { rendered: selection.toString(), raw: selection.getRangeAt(0).toString() };
+  });
+  expect(selected.rendered).toBe("第一行文字\n第二行文字\n\n第三段文字");
+  expect(selected.raw).toContain("隐藏词不应复制");
+  expect(selected.raw).not.toBe(selected.rendered);
+  const screenshotPath = testInfo.outputPath("rendered-selection-toolbar.png");
+  await article.screenshot({ path: screenshotPath, fullPage: true });
+  await testInfo.attach("rendered-selection-toolbar", { path: screenshotPath, contentType: "image/png" });
+  await toolbar.getByRole("button", { name: "复制", exact: true }).click();
+  const copied = await article.evaluate(() => navigator.clipboard.readText());
+  // Windows clipboard storage normalizes newline characters to CRLF.
+  expect(copied.replace(/\r\n/g, "\n")).toBe(selected.rendered);
+  await expect(toolbar).toBeHidden();
+  await selectVisibleLines();
+  await toolbar.getByRole("button", { name: "浮窗翻译", exact: true }).click();
+  await expect(article.locator(".translator-translated-text")).toContainText("本地浮窗翻译结果");
+  await expect.poll(() => harness.server.modelRequests.length).toBe(1);
+  const messages = harness.server.modelRequests[0].body.messages as { content: string }[];
+  expect(messages.some((message) => message.content.includes(selected.rendered))).toBe(true);
+  expect(messages.some((message) => message.content.includes("隐藏词不应复制"))).toBe(false);
+  expect(harness.unexpectedExternalRequests).toEqual([]);
+});
+
 test("首次设置测试成功后可从示例网页完成划词解释", async ({ harness }) => {
   const options = await harness.context.newPage();
   await options.goto(`chrome-extension://${harness.extensionId}/options.html`);

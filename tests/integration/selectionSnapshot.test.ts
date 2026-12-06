@@ -36,7 +36,7 @@ function nestedSelection() {
     rangeCount: 0,
     anchorNode: null,
     focusNode: null,
-    toString: () => "",
+    toString: () => "对齐颗粒度",
     getRangeAt: () => { throw new Error("redirected native range must not be used"); },
     getComposedRanges: ({ shadowRoots }: { shadowRoots: ShadowRoot[] }) => {
       expect(shadowRoots.length).toBe(roots.size);
@@ -63,6 +63,80 @@ describe("shadow selection snapshot", () => {
       paragraph: "评论前文：对齐颗粒度，这是当前评论。",
       wordOffset: 5,
     });
+  });
+
+  test("falls back to the restored shadow range text when Selection.toString is empty", () => {
+    const fixture = nestedSelection();
+    fixture.selection.toString = () => "";
+    const snapshot = readSelectionSnapshot(fixture.doc, fixture.win, fixture.roots)!;
+    expect(snapshot.text).toBe("对齐颗粒度");
+    expect(snapshot.range.startContainer).toBe(fixture.node);
+    expect(snapshot.range.endOffset).toBe(5);
+  });
+
+  test("rejects visible whitespace without falling back to different non-empty Range text", () => {
+    const fixture = nestedSelection();
+    fixture.selection.toString = () => " \n\t ";
+    const range = fixture.doc.createRange();
+    range.setStart(fixture.node, 0);
+    range.setEnd(fixture.node, 5);
+    expect(range.toString()).toBe("对齐颗粒度");
+    expect(readSelectionSnapshot(fixture.doc, fixture.win, fixture.roots)).toBeUndefined();
+  });
+
+  test.each([
+    ["line break", "<p>第一行<br>第二行</p>", "第一行\n第二行"],
+    ["paragraph boundary", "<p>第一段</p><p>第二段</p>", "第一段\n\n第二段"],
+  ])("preserves browser Selection text in the toolbar across a normal-page %s", async (_name, html, selectedText) => {
+    setTestGlobal("browser", {
+      storage: {
+        sync: { get: async () => ({ settings: { showSelectionToolbar: true } }) },
+        local: { get: async () => ({}) },
+      },
+    });
+    const domWindow = new HappyWindow({ url: "https://example.com/article" });
+    windows.push(domWindow);
+    const doc = domWindow.document as unknown as Document;
+    const win = domWindow as unknown as Window;
+    const article = doc.createElement("article");
+    article.innerHTML = html;
+    doc.body.appendChild(article);
+    const selectedRange = doc.createRange();
+    selectedRange.selectNodeContents(article);
+    // Browser-visible Selection text preserves rendered line breaks; Range text concatenates nodes.
+    expect(selectedRange.toString()).not.toBe(selectedText);
+    const selection = {
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorNode: selectedRange.startContainer,
+      focusNode: selectedRange.endContainer,
+      toString: () => selectedText,
+      getRangeAt: () => selectedRange,
+      getComposedRanges: () => [selectedRange],
+    };
+    Object.defineProperty(win, "getSelection", { value: () => selection });
+    const createRange = doc.createRange.bind(doc);
+    doc.createRange = () => {
+      const range = createRange();
+      range.getBoundingClientRect = () => ({ top: 200, bottom: 220, left: 400, right: 500, width: 100, height: 20 } as DOMRect);
+      return range;
+    };
+    const bar = new SelectionActionBar();
+    bar.init(doc, win);
+    try {
+      const shown = new Promise<void>((resolve) => {
+        const show = bar.show.bind(bar);
+        bar.show = (...args) => { show(...args); resolve(); };
+      });
+      article.dispatchEvent(new domWindow.MouseEvent("mousedown", { bubbles: true, composed: true }) as unknown as MouseEvent);
+      article.dispatchEvent(new domWindow.MouseEvent("mouseup", { bubbles: true, composed: true }) as unknown as MouseEvent);
+      await shown;
+      expect(bar.getIsVisible()).toBe(true);
+      expect(bar.getSelectedText()).toBe(selection.toString());
+      expect(bar.getSelectedText()).not.toBe(selectedRange.toString());
+    } finally {
+      bar.destroy();
+    }
   });
 
   test("uses real composed collapse and rejects an empty composed selection", () => {
@@ -225,6 +299,7 @@ describe("shadow selection snapshot", () => {
         startContainer: fixture.parent, startOffset: textareaOffset,
         endContainer: fixture.parent, endOffset: textareaOffset + 1,
       });
+      fixture.selection.toString = () => textarea.textContent!;
       expect(readSelectionSnapshot(fixture.doc, fixture.win, fixture.roots)?.text).toBe(textarea.textContent);
       checkExcludedInteraction(textarea, textarea);
     } finally {

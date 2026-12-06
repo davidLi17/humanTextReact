@@ -56,7 +56,7 @@ export function readSelectionSnapshot(
       range.setStart(composed.startContainer, composed.startOffset);
       range.setEnd(composed.endContainer, composed.endOffset);
       if (range.collapsed) return undefined;
-      const text = range.toString().trim();
+      const text = (selection.toString() || range.toString()).trim();
       return text ? { text, range } : undefined;
     } catch {
       // Older implementations may reject the options object; retain native selection support.
