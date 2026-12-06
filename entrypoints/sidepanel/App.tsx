@@ -40,6 +40,7 @@ import {
   checkChatRequestBudget,
   createAttachedPageMeta,
   getAttachedPageSnapshot,
+  getAttachedPageSegments,
   MAX_TOTAL_ATTACHED_PAGE_CHARS,
   selectAttachedPageSegments,
 } from "@/entrypoints/shared/pageContext";
@@ -303,9 +304,6 @@ export default function SidePanelApp() {
     useState<SelectionContext>();
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [isExtractingPage, setIsExtractingPage] = useState<boolean>(false);
-  const [isGroundedGoalRequesting, setIsGroundedGoalRequesting] =
-    useState<boolean>(false);
-  const groundedGoalRequestRef = useRef(false);
   const [isConversationRecapRequesting, setIsConversationRecapRequesting] =
     useState<boolean>(false);
   const conversationRecapRequestRef = useRef(false);
@@ -467,6 +465,11 @@ export default function SidePanelApp() {
 
   const activeSession =
     sessions.find((s) => s.id === activeSessionId) || sessions[0];
+  const activePageContexts = (activeSession?.messages ?? []).filter((message) =>
+    message.pageMeta?.contextOnly === true &&
+    getAttachedPageSnapshot(message.pageMeta)?.selectedSegments.length
+  );
+  const pageContextEnabled = activePageContexts.length > 0;
   const deferredSessionSearchQuery = useDeferredValue(sessionSearchQuery);
   const sessionSearchIndex = useMemo(
     () =>
@@ -1510,6 +1513,37 @@ export default function SidePanelApp() {
     };
   }, [activeView]);
 
+  const focusPageComposer = () => {
+    scrollToBottom(true);
+    setTimeout(() => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }, 0);
+  };
+
+  const disablePageContext = () => {
+    if (isStreaming || isExtractingPage) return;
+    const sessionId = activeSessionIdRef.current;
+    const nextSessions = sessionsRef.current.map((session) =>
+      session.id !== sessionId ? session : {
+        ...session,
+        messages: session.messages.map((message) =>
+          message.pageMeta?.contextOnly === true
+            ? { ...message, pageMeta: selectAttachedPageSegments(message.pageMeta, []) }
+            : message
+        ),
+        updatedAt: Date.now(),
+      }
+    );
+    sessionsRef.current = nextSessions;
+    setSessions(nextSessions);
+    void saveSessionsToStorage(nextSessions);
+    setExtractError(null);
+    focusPageComposer();
+  };
+
   // 通读当前网页核心逻辑
   const handleReadCurrentPage = async (options?: { deepScan?: boolean }) => {
     if (
@@ -1679,17 +1713,19 @@ export default function SidePanelApp() {
 
       if (existingAttachment) {
         const newContentLength = attachedPageMeta.attachedPage?.content.length ?? 0;
-        if (newContentLength <= existingAttachedChars) {
-          setIsExtractingPage(false);
-          showToast("该网页正文已在当前对话中，无需重复附加");
-          return;
-        }
         const previousSelected = existingAttachment.pageMeta
           ? getAttachedPageSnapshot(existingAttachment.pageMeta)?.selectedSegments ?? [1]
           : [1];
+        if (newContentLength <= existingAttachedChars && previousSelected.length > 0) {
+          setIsExtractingPage(false);
+          focusPageComposer();
+          showToast("该网页正文已在当前对话中，无需重复附加");
+          return;
+        }
         const expandedMeta = selectAttachedPageSegments(
-          attachedPageMeta,
-          previousSelected
+          newContentLength <= existingAttachedChars && existingAttachment.pageMeta
+            ? existingAttachment.pageMeta : attachedPageMeta,
+          previousSelected.length > 0 ? previousSelected : [1]
         );
         const updatedSession: ChatSession = {
           ...extractionSession,
@@ -1707,8 +1743,8 @@ export default function SidePanelApp() {
         setSessions(nextSessions);
         void saveSessionsToStorage(nextSessions);
         setIsExtractingPage(false);
-        scrollToBottom(true);
-        showToast("已补充网页正文快照，可调整参与回答的范围");
+        focusPageComposer();
+        showToast("已附加网页正文，可在下方继续追问");
         return;
       }
 
@@ -1740,7 +1776,7 @@ export default function SidePanelApp() {
       void saveSessionsToStorage(nextSessions);
 
       setIsExtractingPage(false);
-      scrollToBottom(true);
+      focusPageComposer();
       showToast("已附加网页正文，可在下方继续追问");
     } catch (error: any) {
       // 提取链路失败均已提前 return，走到这里的是会话组装环节的异常
@@ -2113,65 +2149,6 @@ export default function SidePanelApp() {
     isManualDispatching,
   ]);
 
-  // 从网页上下文卡片发起一次基于选定原文的目标提取。
-  // 这里同步完成来源、预算和重复请求检查，失败时保留卡片中的目标草稿。
-  const handleExtractGroundedGoal = (
-    pageMessageId: string,
-    goal: string
-  ): boolean => {
-    if (
-      groundedGoalRequestRef.current ||
-      isStreaming ||
-      isExtractingPage ||
-      manualDispatchRef.current ||
-      isManualDispatching ||
-      activeRequestIdRef.current
-    ) {
-      return false;
-    }
-    const sessionId = activeSessionIdRef.current;
-    const currentSession = sessionsRef.current.find(
-      (session) => session.id === sessionId
-    );
-    if (!currentSession) return false;
-
-    groundedGoalRequestRef.current = true;
-    setIsGroundedGoalRequesting(true);
-    const release = () => {
-      groundedGoalRequestRef.current = false;
-      setIsGroundedGoalRequesting(false);
-    };
-    const prepared = prepareGroundedGoalRequest(
-      currentSession.messages,
-      pageMessageId,
-      goal
-    );
-    if (!prepared.success) {
-      setExtractError(prepared.error);
-      showToast(prepared.error);
-      release();
-      return false;
-    }
-    if (!validateRequestBudget(prepared.messages, { prismMode: false })) {
-      release();
-      return false;
-    }
-
-    const accepted = executeSendMessage(
-      `提取对我有用的信息：${prepared.meta.goal}`,
-      undefined,
-      undefined,
-      {
-        groundedGoalMeta: prepared.meta,
-        payloadOverride: prepared.messages,
-        prismMode: false,
-        bypassJargonVault: true,
-      }
-    );
-    release();
-    return accepted;
-  };
-
   const handleConversationRecap = (): boolean => {
     if (
       conversationRecapRequestRef.current ||
@@ -2452,7 +2429,7 @@ export default function SidePanelApp() {
     if (manualDispatchRef.current) return;
     const text = (textToSend ?? inputText).trim();
     if (!text || isExtractingPage || !activeSession) return;
-    const useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true;
+    const useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true && !pageContextEnabled;
     if (useWeb && images?.length) { showToast("联网查证仅支持文字，请移除图片或关闭联网查证"); return; }
 
     // 忙碌态允许排队：当正在流式输出时，将问题存入 promptQueue（先进先出队列）
@@ -2515,7 +2492,7 @@ export default function SidePanelApp() {
     let targetImages = images;
     let targetContext = pendingSelectionContext;
     let queuedId: string | undefined;
-    let useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true;
+    let useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true && !pageContextEnabled;
 
     // 如果输入框没有新文字，但队列中有排队项，直接取队首
     if (!targetText && promptQueue.length > 0) {
@@ -3785,10 +3762,11 @@ export default function SidePanelApp() {
           <div className="quick-bar-left">
             <button
               type="button"
-              className={`web-read-btn ${isExtractingPage ? "loading" : ""}`}
-              title="将当前网页正文加入对话"
+              className={`web-read-btn ${pageContextEnabled ? "active" : ""} ${isExtractingPage ? "loading" : ""}`}
+              aria-pressed={pageContextEnabled}
+              title={pageContextEnabled ? "关闭网页上下文" : "采集当前网页正文并加入对话"}
               disabled={isStreaming || isExtractingPage}
-              onClick={() => void handleReadCurrentPage()}
+              onClick={() => pageContextEnabled ? disablePageContext() : void handleReadCurrentPage()}
             >
               {isExtractingPage ? (
                 <LoadingOne theme="outline" size="14" className="spin-icon" />
@@ -4312,7 +4290,6 @@ export default function SidePanelApp() {
                               disabled={
                                 isStreaming ||
                                 isExtractingPage ||
-                                isGroundedGoalRequesting ||
                                 isManualDispatching
                               }
                               onSelectionChange={(segments) =>
@@ -4321,9 +4298,6 @@ export default function SidePanelApp() {
                                   message.id,
                                   segments
                                 )
-                              }
-                              onExtractGoal={(goal) =>
-                                handleExtractGroundedGoal(message.id, goal)
                               }
                             />
                           ) : message.pageMeta?.isWebPageReading ? (
@@ -4861,6 +4835,16 @@ export default function SidePanelApp() {
                 ))}
               </div>
             )}
+            {pageContextEnabled && (
+              <div className="composer-page-context" role="status">
+                <BookOne theme="outline" size="14" aria-hidden="true" />
+                <span title={activePageContexts.map((message) => message.pageMeta?.title).join("、")}>
+                  网页上下文 · {activePageContexts.map((message) => message.pageMeta?.title).join("、")} · {activePageContexts.reduce((total, message) =>
+                    total + getAttachedPageSegments(message.pageMeta!).reduce((count, segment) => count + (segment.selected ? segment.charCount : 0), 0), 0).toLocaleString("zh-CN")} 字符
+                </span>
+                <button type="button" aria-label="移除网页上下文" title="移除网页上下文" disabled={isStreaming || isExtractingPage} onClick={disablePageContext}>×</button>
+              </div>
+            )}
             <div className="input-box-wrapper">
               <textarea
                 ref={inputRef}
@@ -4881,9 +4865,9 @@ export default function SidePanelApp() {
                     <button
                       type="button"
                       className="sidepanel-web-check-toggle"
-                      aria-pressed={webCheckEnabled === true}
-                      disabled={webCheckEnabled === undefined || isSavingWebCheck}
-                      title={webCheckEnabled
+                      aria-pressed={webCheckEnabled === true && !pageContextEnabled}
+                      disabled={webCheckEnabled === undefined || isSavingWebCheck || pageContextEnabled}
+                      title={pageContextEnabled ? "使用网页上下文时走普通对话，关闭网页上下文后可继续联网查证。" : webCheckEnabled
                         ? "联网查证已开启，点击关闭。仅发送本次输入的文字，不带历史和网页上下文。"
                         : "点击持续开启联网查证，仅支持文字提问。"}
                       onClick={() => void toggleWebCheck()}

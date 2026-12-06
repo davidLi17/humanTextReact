@@ -963,18 +963,26 @@ test("网页正文附加到当前会话，重开侧边栏后追问携带正文",
     fullPage: true,
   });
 
-  // 等待明确的去重反馈，避免在异步提取结束前检查消息数量。
-  await expect(readButton).toBeEnabled();
+  await expect(readButton).toHaveAttribute("aria-pressed", "true");
+  await readButton.click();
+  await expect(readButton).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await readSessions(sidepanel))[0]?.messages[2]?.pageMeta?.attachedPage?.selectedSegments).toEqual([]);
+  await article.bringToFront();
   await readButton.evaluate((element) => (element as HTMLButtonElement).click());
-  await expect(sidepanel.getByText("该网页正文已在当前对话中，无需重复附加", { exact: true })).toBeVisible();
-  expect(await readSessions(sidepanel)).toEqual(selectedAttachedSessions);
+  await expect(readButton).toHaveAttribute("aria-pressed", "true");
+  await expect(segmentCheckboxes.nth(0)).toBeChecked();
+  await segmentCheckboxes.nth(0).uncheck();
+  await segmentCheckboxes.nth(segmentCount - 1).check();
+  await expect.poll(async () => (await readSessions(sidepanel))[0]?.messages[2]?.pageMeta?.attachedPage?.selectedSegments).toEqual([segmentCount]);
+  expect((await readSessions(sidepanel))[0].messages.length).toBe(3);
   expect(harness.server.modelRequests).toHaveLength(0);
+  const toggledAttachedSessions = await readSessions(sidepanel);
 
   await sidepanel.close();
   const restoredSidepanel = await harness.context.newPage();
   await restoredSidepanel.goto(`chrome-extension://${harness.extensionId}/sidepanel.html`);
   await expect(restoredSidepanel.getByText(session.messages[0].content, { exact: true })).toBeVisible();
-  expect(await readSessions(restoredSidepanel)).toEqual(selectedAttachedSessions);
+  expect(await readSessions(restoredSidepanel)).toEqual(toggledAttachedSessions);
   expect(harness.server.modelRequests).toHaveLength(0);
 
   const question = "结合网页正文，给出一个改进交付的建议。";
@@ -1003,109 +1011,30 @@ test("网页正文附加到当前会话，重开侧边栏后追问携带正文",
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 
-test("按目标提取只用冻结选段，依据可核对且刷新后恢复", async ({ harness }, testInfo) => {
+test("网页上下文复用主输入框，Enter 正常发送且不强制依据", async ({ harness }) => {
   const article = await harness.context.newPage();
   await article.goto(`${harness.server.baseUrl}/long-article`);
   const sidepanel = await harness.context.newPage();
   await sidepanel.goto(`chrome-extension://${harness.extensionId}/sidepanel.html`);
-  const readButton = sidepanel.getByRole("button", { name: /通读当前网页/ }).first();
-  await expect(readButton).toBeEnabled();
-
-  const readSessions = (page: import("@playwright/test").Page): Promise<ChatSession[]> =>
-    page.evaluate(async () => {
-      const stored = await (globalThis as any).chrome.storage.local.get("sidepanel_chat_sessions");
-      return stored.sidepanel_chat_sessions || [];
-    });
+  const readButton = sidepanel.getByRole("button", { name: "通读当前网页", exact: true });
+  const composer = sidepanel.getByPlaceholder(/输入追问、黑话术语或指令/);
+  await composer.fill("先保留我写的草稿");
   await article.bringToFront();
   await readButton.evaluate((element) => (element as HTMLButtonElement).click());
-  await expect.poll(async () => (await readSessions(sidepanel))[0]?.messages.length).toBe(1);
-
-  const pageContextCard = sidepanel.getByLabel("网页上下文");
-  await pageContextCard.getByText("预览已保存原文", { exact: true }).click();
-  const segmentCheckboxes = pageContextCard.getByRole("checkbox", {
-    name: /第 \d+ 段参与回答/,
-  });
-  const segmentCount = await segmentCheckboxes.count();
-  expect(segmentCount).toBeGreaterThan(1);
-  await segmentCheckboxes.nth(0).uncheck();
-  await segmentCheckboxes.nth(segmentCount - 1).check();
-  await expect.poll(async () => {
-    const sessions = await readSessions(sidepanel);
-    return sessions[0]?.messages[0]?.pageMeta?.attachedPage?.selectedSegments;
-  }).toEqual([segmentCount]);
-
-  const goal = "找出本周最该推进的交付动作";
-  await pageContextCard.getByLabel("这次想解决什么问题？").fill(goal);
-  await pageContextCard.getByRole("button", { name: "提取对我有用的信息" }).click();
-  await expect(sidepanel.getByText(/原文依据/)).toBeVisible();
+  await expect(readButton).toHaveAttribute("aria-pressed", "true");
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("先保留我写的草稿");
+  await expect(sidepanel.getByLabel("这次想解决什么问题？")).toHaveCount(0);
+  await expect(sidepanel.getByRole("button", { name: "移除网页上下文" })).toBeVisible();
+  expect(harness.server.modelRequests).toHaveLength(0);
+  await composer.fill("请直接告诉我这篇文章的重点");
+  await composer.press("Enter");
   await expect.poll(() => harness.server.modelRequests.length).toBe(1);
-  const request = harness.server.modelRequests[0];
-  expect(request.authorization).toBe("Bearer fixture-only-key");
-  expect(request.body.messages).toHaveLength(2);
-  expect(request.body.messages[0].content).toContain("human-text-evidence:v1");
-  expect(request.body.messages[1].content).toContain("【用户目标】");
-  expect(request.body.messages[1].content).toContain(goal);
-  expect(request.body.messages[1].content).toContain("末段唯一标记");
-  expect(request.body.messages[1].content).not.toContain("第 1 段阶段三长文正文");
-
-  // The visible citation can precede the final persisted stream status.
-  await expect.poll(async () => {
-    const sessions = await readSessions(sidepanel);
-    return sessions[0]?.messages.at(-1)?.status;
-  }).toBe("completed");
-  const stored = await readSessions(sidepanel);
-  const groundedUser = stored[0].messages.find((message: any) => message.groundedGoalMeta);
-  expect(groundedUser).toMatchObject({
-    groundedGoalMeta: expect.objectContaining({
-      version: 1,
-      goal,
-      sourcePageMessageId: stored[0].messages[0].id,
-      sourceSnapshotFingerprint: expect.any(String),
-    }),
-  });
-  if (!groundedUser?.groundedGoalMeta) {
-    throw new Error("目标提取用户消息没有持久化冻结来源");
-  }
-  expect(groundedUser.groundedGoalMeta.selectedSegments.map((segment: any) => segment.index)).toEqual([segmentCount]);
-  await expect(sidepanel.getByText(/human-text-evidence:v1/)).toHaveCount(0);
-
-  const evidenceButton = sidepanel.getByRole("button", {
-    name: `查看第 ${segmentCount} 段原文`,
-  });
-  await evidenceButton.click();
-  await expect(sidepanel.locator("mark")).toContainText("末段唯一标记");
-  // 引文可能在很长的保存段落中靠后；仅渲染 mark 还不够，必须滚进 pre 的裁剪可视区域。
-  await expect.poll(() => sidepanel.locator(".grounded-evidence-panel pre").evaluate((pre) => {
-    const mark = pre.querySelector("mark");
-    if (!mark) return false;
-    const preRect = pre.getBoundingClientRect();
-    const markRect = mark.getBoundingClientRect();
-    const visibleHeight = Math.min(markRect.bottom, preRect.bottom) -
-      Math.max(markRect.top, preRect.top);
-    return (
-      markRect.top >= preRect.top - 1 &&
-      markRect.bottom <= preRect.bottom + 1 &&
-      visibleHeight >= markRect.height - 1
-    );
-  })).toBe(true);
-  // 截图也应直接呈现高亮，而非被侧栏的固定输入区遮住。
-  await sidepanel.locator("mark").scrollIntoViewIfNeeded();
-  const screenshotPath = testInfo.outputPath("grounded-goal-evidence.png");
-  await sidepanel.screenshot({ path: screenshotPath, fullPage: true });
-  await testInfo.attach("grounded-goal-evidence", {
-    path: screenshotPath,
-    contentType: "image/png",
-  });
-
-  await sidepanel.close();
-  const restoredSidepanel = await harness.context.newPage();
-  await restoredSidepanel.goto(`chrome-extension://${harness.extensionId}/sidepanel.html`);
-  await expect(restoredSidepanel.getByText(/原文依据/)).toBeVisible();
-  await expect(
-    restoredSidepanel.getByRole("button", { name: `查看第 ${segmentCount} 段原文` })
-  ).toBeVisible();
-  expect(await readSessions(restoredSidepanel)).toEqual(stored);
-
+  const messages = harness.server.modelRequests[0].body.messages;
+  expect(messages.at(-1)).toMatchObject({ role: "user", content: "请直接告诉我这篇文章的重点" });
+  const history = JSON.stringify(messages);
+  expect(history).toContain("第 1 段阶段三长文正文");
+  expect(history).not.toContain("human-text-evidence:v1");
   expect(harness.unexpectedExternalRequests).toEqual([]);
 });
 

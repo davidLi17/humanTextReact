@@ -64,6 +64,28 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
   const [selectionWebCheck, setSelectionWebCheck] = useState<boolean>();
   const [isSavingSelectionWebCheck, setIsSavingSelectionWebCheck] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    let observedChange = false;
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== "local" || !Object.hasOwn(changes, "settings")) return;
+      observedChange = true;
+      const settings = changes.settings.newValue as { selectionWebCheck?: boolean } | undefined;
+      setSelectionWebCheck(settings?.selectionWebCheck === true);
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    void browser.storage.local.get("settings").then((stored) => {
+      const settings = stored.settings as { selectionWebCheck?: boolean } | undefined;
+      if (active && !observedChange) setSelectionWebCheck(settings?.selectionWebCheck === true);
+    }).catch(() => {
+      if (active && !observedChange) setSelectionWebCheck(false);
+    });
+    return () => {
+      active = false;
+      browser.storage.onChanged.removeListener(onChanged);
+    };
+  }, []);
+
   const saveSelectionWebCheck = async (enabled: boolean) => {
     if (selectionWebCheck === undefined || isSavingSelectionWebCheck) return;
     setSelectionWebCheck(enabled);
@@ -306,7 +328,7 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
         }));
         setThemeMode(normalizeThemeMode(settings.theme));
         setWebAvailable(canUseDeepSeekWeb(settings));
-        setSelectionWebCheck(settings.selectionWebCheck === true);
+
       } catch (error) {
         logger.error("❌ [Popup App] 加载设置失败:", error);
       }
@@ -330,7 +352,7 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
         setThemeMode(normalizeThemeMode(newSettings.theme));
         const supported = canUseDeepSeekWeb(newSettings);
         setWebAvailable(supported);
-        setSelectionWebCheck(newSettings.selectionWebCheck === true);
+
       }
     );
 
