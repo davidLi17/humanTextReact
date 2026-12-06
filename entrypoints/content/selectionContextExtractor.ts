@@ -4,6 +4,8 @@ import {
 } from "@/entrypoints/shared/selectionContext";
 import {
   getComposedParent,
+  getSelectionShadowRoots,
+  isNodeInShadowTree,
   readSelectionSnapshot,
   type SelectionSnapshot,
 } from "./selectionSnapshot";
@@ -15,26 +17,26 @@ const NOISE_SELECTOR =
 const MAX_CONTEXT_TREE_NODES = 1000;
 const MAX_CONTEXT_SCAN_CHARS = 6000;
 
-function toElement(node: Node | null): Element | null {
+function toElement(node: Node | null, includeShadowHosts = false): Element | null {
   if (!node) return null;
   return node.nodeType === 1
     ? (node as Element)
-    : node.parentElement || (node as ShadowRoot).host || null;
+    : node.parentElement || (includeShadowHosts ? (node as ShadowRoot).host : null) || null;
 }
 
-function findContextBlock(element: Element): Element | null {
+function findContextBlock(element: Element, includeShadowHosts: boolean): Element | null {
   const semanticBlock = element.closest(CONTEXT_BLOCK_SELECTOR);
   if (semanticBlock) return semanticBlock;
   // Rich-text web components commonly render their paragraph in a div inside a shadow root.
   const root = element.getRootNode?.() as ShadowRoot | undefined;
-  return root?.host ? element.closest("div") : null;
+  return includeShadowHosts && root?.host ? element.closest("div") : null;
 }
 
-export function isUnsafeOrHidden(element: Element, win: Window): boolean {
+export function isUnsafeOrHidden(element: Element, win: Window, includeShadowHosts = isNodeInShadowTree(element)): boolean {
   if (element.closest(NOISE_SELECTOR)) return true;
   let current: Element | null = element;
   while (current) {
-    if (current.matches(NOISE_SELECTOR)) return true;
+    if (includeShadowHosts && current.matches(NOISE_SELECTOR)) return true;
     const contentEditable = current.getAttribute?.("contenteditable");
     if (
       (current as HTMLElement).isContentEditable ||
@@ -54,7 +56,7 @@ export function isUnsafeOrHidden(element: Element, win: Window): boolean {
     ) {
       return true;
     }
-    current = toElement(getComposedParent(current));
+    current = includeShadowHosts ? toElement(getComposedParent(current), true) : current.parentElement;
   }
   return false;
 }
@@ -62,7 +64,8 @@ export function isUnsafeOrHidden(element: Element, win: Window): boolean {
 /** 受预算约束地收集语义块内可见文本，跳过隐藏、脚本、表单、编辑区与嵌套语义块。 */
 export function collectVisibleContextText(
   root: Element,
-  win: Window
+  win: Window,
+  includeShadowHosts = isNodeInShadowTree(root)
 ): string | undefined {
   let visitedNodes = 0;
   let textLength = 0;
@@ -97,7 +100,7 @@ export function collectVisibleContextText(
     const element = node as Element;
     if (
       (element !== root && element.matches(CONTEXT_BLOCK_SELECTOR)) ||
-      isUnsafeOrHidden(element, win)
+      isUnsafeOrHidden(element, win, includeShadowHosts)
     ) {
       return;
     }
@@ -120,12 +123,24 @@ export function extractSelectionContext(
 ): SelectionContext | undefined {
   try {
     if (win.top !== win.self) return undefined;
-    const selection = selectionSnapshot || readSelectionSnapshot(doc, win);
-    if (!selection) {
-      return undefined;
+    const selection = win.getSelection();
+    const shadowRoots = getSelectionShadowRoots(selection);
+    const includeShadowHosts = Boolean(
+      shadowRoots.size ||
+      (selectionSnapshot && (isNodeInShadowTree(selectionSnapshot.range.startContainer) ||
+        isNodeInShadowTree(selectionSnapshot.range.endContainer)))
+    );
+    let range: Range;
+    let selectedText: string;
+    if (includeShadowHosts) {
+      const resolved = selectionSnapshot || readSelectionSnapshot(doc, win, shadowRoots);
+      if (!resolved) return undefined;
+      ({ range, text: selectedText } = resolved);
+    } else {
+      if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return undefined;
+      range = selection.getRangeAt(0);
+      selectedText = selection.toString().trim();
     }
-
-    const { range, text: selectedText } = selection;
     if (!selectedText || (expectedSelectedText && selectedText !== expectedSelectedText.trim())) {
       return undefined;
     }
@@ -136,24 +151,24 @@ export function extractSelectionContext(
       return undefined;
     }
 
-    const startElement = toElement(range.startContainer);
-    const endElement = toElement(range.endContainer);
+    const startElement = toElement(range.startContainer, includeShadowHosts);
+    const endElement = toElement(range.endContainer, includeShadowHosts);
     if (
       !startElement ||
       !endElement ||
-      isUnsafeOrHidden(startElement, win) ||
-      isUnsafeOrHidden(endElement, win)
+      isUnsafeOrHidden(startElement, win, includeShadowHosts) ||
+      isUnsafeOrHidden(endElement, win, includeShadowHosts)
     ) {
       return undefined;
     }
 
-    const startBlock = findContextBlock(startElement);
-    const endBlock = findContextBlock(endElement);
-    if (!startBlock || startBlock !== endBlock || isUnsafeOrHidden(startBlock, win)) {
+    const startBlock = findContextBlock(startElement, includeShadowHosts);
+    const endBlock = findContextBlock(endElement, includeShadowHosts);
+    if (!startBlock || startBlock !== endBlock || isUnsafeOrHidden(startBlock, win, includeShadowHosts)) {
       return undefined;
     }
 
-    const paragraph = collectVisibleContextText(startBlock, win);
+    const paragraph = collectVisibleContextText(startBlock, win, includeShadowHosts);
     let wordOffset: number | undefined;
     if (paragraph && paragraph.length <= 2000 && typeof doc.createRange === "function") {
       const prefix = doc.createRange();
