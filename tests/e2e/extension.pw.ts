@@ -460,6 +460,41 @@ async function dragSelectText(page: import("@playwright/test").Page, selector: s
   await page.mouse.up();
 }
 
+async function inspectNativeSelectionPanel(
+  browserCdp: import("@playwright/test").CDPSession,
+  tabId: number,
+  expression: string,
+  screenshot = false
+): Promise<any> {
+  const { targetInfos } = await browserCdp.send("Target.getTargets");
+  const target = targetInfos.find((info) => info.url.includes(`/sidepanel.html?tabId=${tabId}`));
+  if (!target) return null;
+  const { sessionId } = await browserCdp.send("Target.attachToTarget", { targetId: target.targetId, flatten: false });
+  let timer: ReturnType<typeof setTimeout>;
+  let listener: (event: any) => void;
+  const result = new Promise<any>((resolveResult, rejectResult) => {
+    timer = setTimeout(() => rejectResult(new Error(`Native selection panel response timed out for ${tabId}`)), 5000);
+    listener = (event) => {
+      if (event.sessionId !== sessionId) return;
+      const message = JSON.parse(event.message);
+      if (message.id !== 71) return;
+      if (message.error || message.result?.exceptionDetails) rejectResult(new Error(JSON.stringify(message)));
+      else resolveResult(screenshot ? message.result?.data : message.result?.result?.value);
+    };
+    browserCdp.on("Target.receivedMessageFromTarget", listener);
+  });
+  try {
+    await browserCdp.send("Target.sendMessageToTarget", { sessionId, message: JSON.stringify(screenshot
+      ? { id: 71, method: "Page.captureScreenshot", params: { format: "png" } }
+      : { id: 71, method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true, userGesture: true } }) });
+    return await result;
+  } finally {
+    clearTimeout(timer!);
+    browserCdp.off("Target.receivedMessageFromTarget", listener!);
+    await browserCdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+  }
+}
+
 test("嵌套 open shadow 评论真实拖选定位、三个操作、段落上下文及编辑区排除", async ({ harness }, testInfo) => {
   const article = await harness.context.newPage();
   await article.goto(`${harness.server.baseUrl}/shadow-comments`);
@@ -520,26 +555,32 @@ test("嵌套 open shadow 评论真实拖选定位、三个操作、段落上下�
   await article.reload();
   await expect(article.locator("#translator-popup-style")).toHaveCount(1);
   await selectComment();
-  await toolbar.getByRole("button", { name: "侧边栏追问", exact: true }).click();
   const worker = harness.context.serviceWorkers()[0];
-  const readPending = () => worker.evaluate(async () => {
-    const stored = await (globalThis as any).chrome.storage.local.get(null);
-    return Object.entries(stored).find(([key]) => key.startsWith("pendingSidepanelText"))?.[1];
-  });
-  await expect.poll(readPending).toMatchObject({ text: SELECTED_TEXT, selectionContext: { paragraph: CONTEXTUAL_PARAGRAPH } });
-  const pending = await readPending() as { tabId: number };
-  // Headless Chromium exposes the extension document as a page, not native browser chrome.
-  const sidepanel = await harness.context.newPage();
-  await sidepanel.goto(`chrome-extension://${harness.extensionId}/sidepanel.html?tabId=${pending.tabId}`);
-  const composer = sidepanel.getByPlaceholder("输入追问、黑话术语或指令", { exact: false });
-  await expect(composer).toHaveValue(SELECTED_TEXT);
-  await sidepanel.getByRole("button", { name: "发送", exact: true }).click();
+  const ownerTabId = await worker.evaluate(async (url) => {
+    const tabs = await (globalThis as any).chrome.tabs.query({});
+    return tabs.find((tab: any) => tab.url === url)?.id;
+  }, article.url());
+  expect(typeof ownerTabId).toBe("number");
+  await toolbar.getByRole("button", { name: "侧边栏追问", exact: true }).click();
+  const browserCdp = await harness.context.browser()!.newBrowserCDPSession();
+  const inspect = (expression: string, screenshot = false) => inspectNativeSelectionPanel(browserCdp, ownerTabId, expression, screenshot);
+  try {
+    await expect.poll(() => inspect('document.querySelector("textarea.chat-textarea")?.disabled')).toBe(false);
+    await expect.poll(() => inspect('document.querySelector("textarea.chat-textarea")?.value')).toBe(SELECTED_TEXT);
+    const panelScreenshotPath = testInfo.outputPath("nested-shadow-native-sidepanel.png");
+    const panelScreenshot = await inspect("", true);
+    expect(panelScreenshot).toBeTruthy();
+    await writeFile(panelScreenshotPath, Buffer.from(panelScreenshot, "base64"));
+    await testInfo.attach("nested-shadow-native-sidepanel", { path: panelScreenshotPath, contentType: "image/png" });
+    expect(await inspect('(() => { const button = [...document.querySelectorAll("button")].find(el => el.textContent.trim() === "发送"); if (!button || button.disabled) return false; button.click(); return true; })()')).toBe(true);
+  } finally {
+    await browserCdp.detach();
+  }
   await expect.poll(() => harness.server.modelRequests.length).toBe(2);
   const sidepanelMessages = JSON.stringify(harness.server.modelRequests[1].body.messages);
   expect(sidepanelMessages).toContain(SELECTED_TEXT);
   expect(sidepanelMessages).toContain(CONTEXTUAL_PARAGRAPH);
   expect(sidepanelMessages).not.toContain("外部正文干扰标记");
-  await sidepanel.close();
   await article.bringToFront();
 
   for (const selector of ["#shadow-input", "#shadow-textarea"]) {
