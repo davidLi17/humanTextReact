@@ -444,9 +444,19 @@ async function dragSelectText(page: import("@playwright/test").Page, selector: s
   await page.mouse.click(8, 8);
   const box = await target.boundingBox();
   if (!box) throw new Error(`没有可见的拖选目标: ${selector}`);
-  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  const lineOffset = await target.evaluate((element) => {
+    if (element.tagName !== "TEXTAREA") return null;
+    const style = getComputedStyle(element);
+    const lineHeight = parseFloat(style.lineHeight);
+    const textHeight = Number.isFinite(lineHeight) ? lineHeight : parseFloat(style.fontSize);
+    return parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) +
+      textHeight / 2;
+  });
+  // A textarea's box center may be on an empty second row; drag through its first text line.
+  const dragY = box.y + (lineOffset ?? box.height / 2);
+  await page.mouse.move(box.x + 1, dragY);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 16 });
+  await page.mouse.move(box.x + box.width - 1, dragY, { steps: 16 });
   await page.mouse.up();
 }
 
