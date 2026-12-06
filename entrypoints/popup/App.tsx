@@ -61,6 +61,23 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
   const [webAvailable, setWebAvailable] = useState(false);
   const [webCheck, setWebCheck] = useState<boolean>();
   const [isSavingWebCheck, setIsSavingWebCheck] = useState(false);
+  const [selectionWebCheck, setSelectionWebCheck] = useState<boolean>();
+  const [isSavingSelectionWebCheck, setIsSavingSelectionWebCheck] = useState(false);
+
+  const saveSelectionWebCheck = async (enabled: boolean) => {
+    if (selectionWebCheck === undefined || isSavingSelectionWebCheck) return;
+    setSelectionWebCheck(enabled);
+    setIsSavingSelectionWebCheck(true);
+    try {
+      await SettingsUtils.setSetting("selectionWebCheck", enabled);
+    } catch (error) {
+      setSelectionWebCheck(selectionWebCheck);
+      logger.error("保存划词联网查证开关失败:", error);
+      alert("划词联网查证开关未保存，请重试");
+    } finally {
+      setIsSavingSelectionWebCheck(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -289,6 +306,7 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
         }));
         setThemeMode(normalizeThemeMode(settings.theme));
         setWebAvailable(canUseDeepSeekWeb(settings));
+        setSelectionWebCheck(settings.selectionWebCheck === true);
       } catch (error) {
         logger.error("❌ [Popup App] 加载设置失败:", error);
       }
@@ -312,6 +330,7 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
         setThemeMode(normalizeThemeMode(newSettings.theme));
         const supported = canUseDeepSeekWeb(newSettings);
         setWebAvailable(supported);
+        setSelectionWebCheck(newSettings.selectionWebCheck === true);
       }
     );
 
@@ -731,6 +750,9 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
           webCheck={webCheck}
           webCheckPending={webCheck === undefined || isSavingWebCheck}
           onWebCheckChange={saveWebCheck}
+          selectionWebCheck={selectionWebCheck}
+          selectionWebCheckPending={selectionWebCheck === undefined || isSavingSelectionWebCheck}
+          onSelectionWebCheckChange={saveSelectionWebCheck}
           onCopy={copyToClipboard}
           onShowHistory={showHistoryPanel}
           onOpenSettings={openSettings}

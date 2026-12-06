@@ -115,6 +115,9 @@ export interface TranslationAreaProps {
   webCheck?: boolean;
   webCheckPending?: boolean;
   onWebCheckChange?: (enabled: boolean) => void;
+  selectionWebCheck?: boolean;
+  selectionWebCheckPending?: boolean;
+  onSelectionWebCheckChange?: (enabled: boolean) => void;
   /**
    * @description 将文本复制到剪贴板的函数。
    */

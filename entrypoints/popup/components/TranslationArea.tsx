@@ -22,6 +22,7 @@ const TranslationArea: React.FC<TranslationAreaProps> = ({
   setTranslationState,
   onTranslate,
   webAvailable, webCheck, webCheckPending, onWebCheckChange,
+  selectionWebCheck, selectionWebCheckPending, onSelectionWebCheckChange,
   onCopy,
   onShowHistory,
   onOpenSettings,
@@ -237,11 +238,18 @@ const TranslationArea: React.FC<TranslationAreaProps> = ({
           </div>
 
           {webAvailable && (
-            <label title="开启后保持生效，直到手动关闭。向 DeepSeek 发送输入框文字中的查询或公开网址，不附带其他上下文。">
-              <input type="checkbox" checked={webCheck ?? false}
-                disabled={webCheckPending || translationState.isTranslating || (!webCheck && Boolean(translationState.images.length))}
-                onChange={(event) => onWebCheckChange?.(event.target.checked)} /> 联网查证
-            </label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", alignItems: "center" }}>
+              <label title="开启后保持生效，直到手动关闭。向 DeepSeek 发送输入框文字中的查询或公开网址，不附带其他上下文。">
+                <input type="checkbox" checked={webCheck ?? false}
+                  disabled={webCheckPending || translationState.isTranslating || (!webCheck && Boolean(translationState.images.length))}
+                  onChange={(event) => onWebCheckChange?.(event.target.checked)} /> 联网查证
+              </label>
+              <label title="开启后，每次通过快捷键、右键或选区浮窗发起翻译均请求联网查证；仅发送选中文字，不附带页面地址或段落，查看旧标注不联网。">
+                <input type="checkbox" checked={selectionWebCheck ?? false}
+                  disabled={selectionWebCheckPending}
+                  onChange={(event) => onSelectionWebCheckChange?.(event.target.checked)} /> 划词时联网查证
+              </label>
+            </div>
           )}
           <div className="translate-btn-wrapper">
             {(translationState.sourceText.trim().length > 0 ||
