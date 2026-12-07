@@ -104,7 +104,8 @@ test("shared request path: popup, sidepanel, opt-in selection, evidence and expl
     const tab = createSelectionTarget(28);
     settings = { ...official, prismModeEnabled: true, promptTemplate: "自己的系统提示词" };
     await run(tab, { text: "只选这几个字", prismMode: true });
-    expect(calls.at(-1).body.messages[0].content).toBe("自己的系统提示词");
+    expect(calls.at(-1).body.messages[0].content).toContain("自己的系统提示词");
+    expect(calls.at(-1).body.messages[0].content).toContain("当前设备时间：");
     expect(calls.at(-1).body.tools).toBeUndefined();
     settings = { ...official, selectionWebCheck: true };
     const selected = await run(tab, {
@@ -112,6 +113,7 @@ test("shared request path: popup, sidepanel, opt-in selection, evidence and expl
       selectionContext: { selectedText: "只选这几个字", paragraphText: "用户没有选中的秘密内容", pageUrl: "https://example.com/private" },
     });
     expect(calls.at(-1).body.tools).toEqual([{ type: "deepseek_web_search" }]);
+    expect(calls.at(-1).body.messages[0].content).toContain("当前设备时间：");
     expect(calls.at(-1).body.messages.at(-1).content).toBe("只选这几个字");
     expect(selected.content).toContain("本次未调用联网工具");
 

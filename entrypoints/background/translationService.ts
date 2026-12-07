@@ -554,6 +554,19 @@ export class TranslationService {
       });
 
       if (genUiMode) messagesPayload[0] = { role: "system", content: GENUI_SYSTEM_PROMPT };
+      // Use the device clock at request time, rather than a build date or stale history.
+      if (!genUiMode && (target.kind === "popup" || target.kind === "tab")) {
+        const now = new Date();
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+        const localTime = new Intl.DateTimeFormat("zh-CN", {
+          dateStyle: "full", timeStyle: "long", timeZone: zone,
+        }).format(now);
+        const clockContext = `当前设备时间：${localTime}（${zone}；UTC：${now.toISOString()}）。对于时效性问题，请以当前时间为准，优先使用近期可靠来源，并明确资料日期。`;
+        const system = messagesPayload.find((message) => message.role === "system" && typeof message.content === "string");
+        if (system) system.content += "\n\n" + clockContext;
+        else messagesPayload.unshift({ role: "system", content: clockContext });
+      }
+
 
       // A separate system segment preserves the user's own prompt verbatim and
       // can be removed together with tools for incompatible providers.
