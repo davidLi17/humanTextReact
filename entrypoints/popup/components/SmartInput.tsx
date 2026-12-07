@@ -184,7 +184,7 @@ const SmartInput: React.FC<SmartInputProps> = ({
     }
   }, [value]); // 只依赖 value
 
-  // 点击外部关闭建议
+  // 在完整点击结束后关闭建议：列表占据正常布局空间，mousedown 时收起会让下方按钮移位并丢失点击。
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -196,8 +196,8 @@ const SmartInput: React.FC<SmartInputProps> = ({
       }
     };
 
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("click", handleClickOutside);
+    return () => document.removeEventListener("click", handleClickOutside);
   }, []);
 
   return (
