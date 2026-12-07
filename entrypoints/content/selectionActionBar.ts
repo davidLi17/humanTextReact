@@ -8,6 +8,7 @@ import {
 import { createLogger } from "@/entrypoints/shared/logger";
 import { createRequestId } from "@/entrypoints/shared/requestProtocol";
 import { SettingsUtils } from "@/entrypoints/shared/settingsUtils";
+import { canShowOnboarding, dismissOnboarding, markOnboardingSeen, watchOnboardingCompletion } from "@/entrypoints/shared/onboarding";
 import {
   FontScaleController,
   applyFontScale,
@@ -292,6 +293,7 @@ export class SelectionActionBar {
   private cleanupFns: Array<() => void> = [];
   private fontScaleNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   private selectionShadowRoots = new Set<ShadowRoot>();
+  private onboardingRequest = 0;
   private readonly fontScaleController = new FontScaleController({
     apply: (value) => {
       if (this.container) applyFontScale(this.container, value);
@@ -324,6 +326,10 @@ export class SelectionActionBar {
 
     this.setupEventListeners(targetDocument, targetWindow);
     this.initTheme();
+    this.cleanupFns.push(watchOnboardingCompletion(() => {
+      ++this.onboardingRequest;
+      this.removeOnboardingHint();
+    }));
     logger.log("SelectionActionBar 初始化完成");
   }
 
@@ -368,6 +374,8 @@ export class SelectionActionBar {
     const doc =
       targetDocument || (typeof document !== "undefined" ? document : undefined);
     if (!doc) return;
+    const onboardingRequest = ++this.onboardingRequest;
+    this.removeOnboardingHint();
 
     const win =
       targetWindow || (typeof window !== "undefined" ? window : undefined);
@@ -419,13 +427,58 @@ export class SelectionActionBar {
     applyPopupTheme(bar, this.themeMode);
 
     this.isVisible = true;
+    if (this.showSelectionToolbar) void this.showOnboardingHint(bar, rect, viewport, onboardingRequest);
     logger.log("显示快捷操作条", { textLength: text.length, pos });
+  }
+
+  private removeOnboardingHint(): void {
+    this.container?.querySelector(".translator-onboarding-hint")?.remove();
+    if (this.container) {
+      this.container.style.flexDirection = "";
+      this.container.style.alignItems = "";
+      this.container.style.maxWidth = "";
+    }
+  }
+
+  private async showOnboardingHint(bar: HTMLElement, rect: RectLike, viewport: ViewportLike, request: number): Promise<void> {
+    if (!(await canShowOnboarding("selection")) || this.destroyed || !this.isVisible || request !== this.onboardingRequest) return;
+    const hint = bar.ownerDocument.createElement("div");
+    hint.className = "translator-onboarding-hint";
+    hint.setAttribute("role", "status");
+    const text = bar.ownerDocument.createElement("span");
+    text.textContent = "点「浮窗翻译」，人话解释就在选区旁。";
+    const close = bar.ownerDocument.createElement("button");
+    close.type = "button";
+    close.className = "translator-action-btn";
+    close.setAttribute("aria-label", "关闭新手引导");
+    close.textContent = "×";
+    close.addEventListener("click", event => {
+      event.stopPropagation();
+      this.removeOnboardingHint();
+      void dismissOnboarding().catch(() => {});
+    });
+    hint.append(text, close);
+    bar.appendChild(hint);
+    bar.style.flexDirection = "column";
+    bar.style.alignItems = "stretch";
+    bar.style.maxWidth = `${Math.max(1, viewport.width - 16)}px`;
+    const pos = calculateActionBarPosition({
+      selectionRect: rect,
+      barDimensions: { width: bar.offsetWidth || DEFAULT_BAR_DIMENSIONS.width, height: bar.offsetHeight || DEFAULT_BAR_DIMENSIONS.height },
+      viewport,
+    });
+    bar.style.left = `${pos.left}px`;
+    bar.style.top = `${pos.top}px`;
+    bar.setAttribute("data-placement", pos.placement);
+    void markOnboardingSeen("selection").catch(() => {});
   }
 
   /**
    * 隐藏操作条
    */
   public hide(): void {
+    ++this.onboardingRequest;
+    this.removeOnboardingHint();
     if (!this.isVisible && (!this.container || this.container.style.display === "none")) {
       return;
     }

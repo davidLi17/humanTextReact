@@ -19,6 +19,7 @@ import type {
   DiagnosticSessionState,
 } from "@/entrypoints/shared/logger/types";
 import { getApiOrigin, SettingsUtils } from "@/entrypoints/shared/settingsUtils";
+import { useFirstUseHint } from "@/entrypoints/shared/FirstUseGuide";
 import { DEFAULT_RECAP_PROMPT, MAX_RECAP_PROMPT_CHARS } from "@/entrypoints/shared/recapPrompt";
 import { FontScaleControl } from "@/entrypoints/shared/FontScaleControl";
 import { useFontScale } from "@/entrypoints/shared/useFontScale";
@@ -132,6 +133,7 @@ function Options() {
 
   const [showApiKey, setShowApiKey] = useState(false);
   const [showQuickSetup, setShowQuickSetup] = useState(false);
+  const setupHint = useFirstUseHint("setup", showQuickSetup);
   const apiRevision = useRef(0);
 
   const [saveStatus, setSaveStatus] = useState<
@@ -845,10 +847,11 @@ function Options() {
                 </p>
               </div>
 
-              {showQuickSetup && (
+              {showQuickSetup && setupHint.visible && (
                 <section className="quick-setup" aria-label="第一次使用">
+                  <button type="button" className="quick-setup-close" onClick={setupHint.dismiss} aria-label="关闭新手引导">×</button>
                   <h3>第一次使用</h3>
-                  <p>① 选服务商，填好地址和模型。② 粘贴该服务商的密钥并测试连接。③ 到示例网页试一次划词。</p>
+                  <p>选服务商，填入它的密钥，再点「测试连接」。</p>
                   <div className="chip-container">
                     {QUICK_SETUP_APIS.map((api) => {
                       const active = settings.baseUrl === api.url && settings.model === api.defaultModel;

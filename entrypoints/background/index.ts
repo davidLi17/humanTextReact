@@ -1,4 +1,5 @@
 import {migrateLegacyImages} from "../shared/imageStore";
+import { watchOnboardingCompletion } from "../shared/onboarding";
 // 统一导出所有背景脚本模块
 export {
   DEFAULT_SETTINGS,
@@ -28,6 +29,8 @@ import { RequestManager } from "./requestManager";
 import { ShortcutManager } from "./shortcutManager";
 
 export default defineBackground(() => {
+  // Persist first use even when the guide is no longer mounted in any view.
+  watchOnboardingCompletion(() => {});
   void migrateLegacyImages().catch(error => backgroundLogger.error("迁移旧截图失败，原会话仍保留", error));
   // 初始化日志系统
   void initializeLogger("background");

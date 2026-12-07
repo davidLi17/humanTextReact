@@ -24,6 +24,7 @@ import {
   shouldAcceptRequestUpdate,
 } from "@/entrypoints/shared/requestProtocol";
 import { SettingsUtils } from "@/entrypoints/shared/settingsUtils";
+import FirstUseGuide from "@/entrypoints/shared/FirstUseGuide";
 import { FontScaleControl } from "@/entrypoints/shared/FontScaleControl";
 import { useFontScale } from "@/entrypoints/shared/useFontScale";
 import {
@@ -4056,8 +4057,9 @@ export default function SidePanelApp() {
                 </div>
                 <h2 className="empty-title">人话翻译与长文通读</h2>
                 <p className="empty-desc">
-                  将当前网页正文附加到对话，选择参与回答的范围，再输入问题。
+                  选中网页里看不懂的话，点「侧边栏追问」，结果会出现在这里。
                 </p>
+                <FirstUseGuide onOpenSettings={() => void browser.runtime.openOptionsPage()} />
 
                 {/* 突出展示的一键通读当前网页卡片 */}
                 <div className="web-read-hero-card">
