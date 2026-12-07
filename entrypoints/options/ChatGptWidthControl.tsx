@@ -64,7 +64,7 @@ export default function ChatGptWidthControl() {
           value={value} disabled={!ready}
           onChange={event => void save(Number(event.target.value))}
           style={{ flex: 1, minWidth: 0 }} />
-        <output htmlFor="chatGptWidth">{value}%</output>
+        <span aria-hidden="true">{value}%</span>
         <button type="button" disabled={!ready || value === 100}
           onClick={() => void save(100)}>恢复默认</button>
       </div>
