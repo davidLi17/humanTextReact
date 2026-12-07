@@ -144,6 +144,23 @@ afterEach(() => {
 });
 
 describe("Options 设置页面组件级交互与逻辑增强", () => {
+  test("ChatGPT 对话宽度可独立保存、重开恢复和重置", async () => {
+    const mock = createBrowserMock();
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    const first = render(<Options />);
+    const slider = screen.getByRole("slider", { name: "ChatGPT 对话宽度" }) as HTMLInputElement;
+    await waitFor(() => expect(slider.disabled).toBe(false));
+    fireEvent.change(slider, { target: { value: "135" } });
+    await waitFor(() => expect(mock.localStore.chatGptWidthPercent).toBe(135));
+    expect(mock.syncStore.chatGptWidthPercent).toBeUndefined();
+    first.unmount();
+    render(<Options />);
+    await waitFor(() => expect((screen.getByRole("slider", { name: "ChatGPT 对话宽度" }) as HTMLInputElement).value).toBe("135"));
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+    await waitFor(() => expect(mock.localStore.chatGptWidthPercent).toBe(100));
+  });
+
   test("回顾提示词默认可见，可自动保存到本机并恢复默认", async () => {
     const mock = createBrowserMock();
     setTestGlobal("browser", mock.browser);

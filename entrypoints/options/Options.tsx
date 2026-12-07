@@ -58,6 +58,7 @@ import { useEffect, useRef, useState } from "react";
 import { API_HINTS, API_PLATFORM_HINTS, MODEL_HINTS, QUICK_SETUP_APIS, QUICK_SETUP_SAMPLE } from "./config";
 import "./Options.less";
 import SelectionContextHelp from "./SelectionContextHelp";
+import ChatGptWidthControl from "./ChatGptWidthControl";
 
 interface Settings {
   apiKey: string;
@@ -1339,6 +1340,8 @@ function Options() {
                 </div>
               </div>
             </div>
+
+            <ChatGptWidthControl />
 
             <div className="setting-item">
               <label htmlFor="logLevel">日志级别</label>
