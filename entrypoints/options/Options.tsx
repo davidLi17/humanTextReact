@@ -37,10 +37,12 @@ import {
   Caution,
   Check,
   CheckCorrect,
+  Computer,
   Clear,
   Copy,
   Download,
   OpenOne,
+  Moon,
   PauseOne,
   Platte,
   PreviewClose,
@@ -49,6 +51,7 @@ import {
   Refresh,
   SaveOne,
   SettingTwo,
+  Sun,
   Upload,
 } from "@icon-park/react";
 import { useEffect, useRef, useState } from "react";
@@ -1280,19 +1283,24 @@ function Options() {
             </div>
 
             <div className="setting-item">
-              <label htmlFor="themeMode">主题模式</label>
-              <select
-                id="themeMode"
-                value={settings.theme}
-                onChange={(e) =>
-                  handleInputChange("theme", e.target.value as ThemeMode)
-                }
-                className="log-level-select"
-              >
-                <option value={THEME_MODES.SYSTEM}>跟随系统</option>
-                <option value={THEME_MODES.LIGHT}>浅色明亮</option>
-                <option value={THEME_MODES.DARK}>深色沉浸</option>
-              </select>
+              <label id="themeModeLabel">主题模式</label>
+              <div className="theme-mode-buttons" role="group" aria-labelledby="themeModeLabel">
+                {[
+                  { value: THEME_MODES.LIGHT, label: "浅色", Icon: Sun },
+                  { value: THEME_MODES.DARK, label: "深色", Icon: Moon },
+                  { value: THEME_MODES.SYSTEM, label: "跟随系统", Icon: Computer },
+                ].map(({ value, label, Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={settings.theme === value}
+                    onClick={() => patchInputs({ theme: value }, true)}
+                  >
+                    <Icon theme="outline" size="19" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
               <div className="setting-hint">
                 选择界面色彩风格；选择“跟随系统”将随操作系统的暗黑模式自动切换。
               </div>

@@ -500,6 +500,24 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
     expect(error.textContent).not.toContain("sk-initial-key");
   });
 
+  test("主题三个图标直接切换并保存选中模式", async () => {
+    const { browser, localStore } = createBrowserMock();
+    setTestGlobal("browser", browser);
+    setTestGlobal("chrome", browser);
+    render(<Options />);
+    await screen.findByDisplayValue("sk-initial-key");
+    fireEvent.click(screen.getByRole("button", { name: /外观显示/ }));
+    for (const [label, mode] of [["深色", "dark"], ["浅色", "light"], ["跟随系统", "system"]]) {
+      const button = screen.getByRole("button", { name: label });
+      fireEvent.click(button);
+      expect(button.getAttribute("aria-pressed")).toBe("true");
+      if (mode !== "system") expect(document.documentElement.getAttribute("data-theme")).toBe(mode);
+      await waitFor(() => expect((localStore.settings as any).theme).toBe(mode));
+      const others = screen.getAllByRole("button").filter((item) => item.hasAttribute("aria-pressed") && item !== button);
+      expect(others.every((item) => item.getAttribute("aria-pressed") === "false")).toBe(true);
+    }
+  });
+
   test("外观设置模块包含实时字号效果预览卡片", async () => {
     const { browser } = createBrowserMock();
     setTestGlobal("browser", browser);
