@@ -1246,7 +1246,8 @@ export default function SidePanelApp() {
   // 切换会话时始终显示该会话的最新消息，清理上一个会话留下的上翻状态。
   useEffect(() => {
     if (activeView === "chat" && activeSessionId) {
-      scrollToBottom(false);
+      if (activeSession?.messages.length) scrollToBottom(false);
+      else if (chatContentRef.current) chatContentRef.current.scrollTop = 0;
     }
   }, [activeSessionId, activeView]);
 
@@ -1328,7 +1329,7 @@ export default function SidePanelApp() {
       !userHasScrolledUpRef.current &&
       chatContentRef.current
     ) {
-      chatContentRef.current.scrollTop = chatContentRef.current.scrollHeight;
+      chatContentRef.current.scrollTop = activeSession?.messages.length ? chatContentRef.current.scrollHeight : 0;
     }
   }, [activeSession?.messages, isStreaming, isExtractingPage, activeView]);
 

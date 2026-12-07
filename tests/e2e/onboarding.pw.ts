@@ -128,6 +128,10 @@ test("first sidepanel offers the same example and closing it also disables tips 
   await panel.setViewportSize({ width: 440, height: 900 });
   await panel.goto(`${h.extensionUrl}/sidepanel.html`);
   await expect(panel.getByRole("region", { name: "试试划词翻译" })).toBeVisible();
+  await expect.poll(() => panel.locator(".chat-content").evaluate(element => element.scrollTop)).toBe(0);
+  const titleBox = await panel.getByRole("heading", { name: "人话翻译与长文通读" }).boundingBox();
+  const contentBox = await panel.locator(".chat-content").boundingBox();
+  expect(titleBox!.y).toBeGreaterThanOrEqual(contentBox!.y);
   await panel.screenshot({ path: testInfo.outputPath("first-sidepanel.png"), animations: "disabled" });
   await panel.getByRole("button", { name: "关闭新手引导" }).click();
   await expect(panel.getByRole("region", { name: "试试划词翻译" })).toHaveCount(0);
