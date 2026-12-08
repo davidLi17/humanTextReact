@@ -144,6 +144,34 @@ afterEach(() => {
 });
 
 describe("Options 设置页面组件级交互与逻辑增强", () => {
+  test("划词预设可改名、改提示词、排序、增删、重开和恢复默认", async () => {
+    const mock = createBrowserMock();
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    const view = render(<Options />);
+    await screen.findByDisplayValue("sk-initial-key");
+    expect((screen.getByLabelText("按钮名称 1") as HTMLInputElement).value).toBe("举个例子");
+    fireEvent.change(screen.getByLabelText("按钮名称 1"), { target: { value: "来个生活例子" } });
+    fireEvent.change(screen.getByLabelText("提示词 1"), { target: { value: "用买菜讲清楚" } });
+    fireEvent.click(screen.getByRole("button", { name: "下移预设 1" }));
+    await waitFor(() => expect((mock.localStore.settings as any).selectionPresets[1]).toMatchObject({ name: "来个生活例子", prompt: "用买菜讲清楚" }));
+    expect((mock.localStore.settings as any).selectionPresets[0].name).toBe("说人话");
+    fireEvent.click(screen.getByRole("button", { name: "上移预设 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "添加预设" }));
+    expect((screen.getByLabelText("按钮名称 5") as HTMLInputElement).value).toBe("新预设");
+    fireEvent.click(screen.getByRole("button", { name: "删除预设 3" }));
+    await waitFor(() => expect((mock.localStore.settings as any).selectionPresets.map((item: any) => item.name)).toEqual(["来个生活例子", "说人话", "为什么", "新预设"]));
+    view.unmount();
+    render(<Options />);
+    await screen.findByDisplayValue("来个生活例子");
+    expect((screen.getByLabelText("提示词 1") as HTMLTextAreaElement).value).toBe("用买菜讲清楚");
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认预设" }));
+    await waitFor(() => expect((mock.localStore.settings as any).selectionPresets.map((item: any) => item.name)).toEqual(["举个例子", "说人话", "有啥区别", "为什么"]));
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "删除预设 1" }));
+    await waitFor(() => expect((mock.localStore.settings as any).selectionPresets).toEqual([]));
+    expect(screen.queryByLabelText("按钮名称 1")).toBeNull();
+  });
+
   test("ChatGPT 对话宽度可独立保存、重开恢复和重置", async () => {
     const mock = createBrowserMock();
     setTestGlobal("browser", mock.browser);

@@ -532,7 +532,7 @@ export class TranslationService {
       }
 
       const promptTemplate =
-        (webEnabled ? undefined : params.promptTemplate) ||
+        params.promptTemplate ||
         config.promptTemplate ||
         DEFAULT_SETTINGS.promptTemplate;
 

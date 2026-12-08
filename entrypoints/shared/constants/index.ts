@@ -4,6 +4,7 @@
  */
 import { DEFAULT_RECAP_PROMPT } from "../recapPrompt";
 import { DEFAULT_FONT_SCALE_PERCENT } from "../fontScale";
+import { DEFAULT_SELECTION_PRESETS } from "../selectionPresets";
 
 /**
  * 消息类型常量
@@ -68,6 +69,7 @@ export type ThemeMode = (typeof THEME_MODES)[keyof typeof THEME_MODES];
  * 默认设置
  */
 export const DEFAULT_SETTINGS = {
+  selectionPresets: DEFAULT_SELECTION_PRESETS,
   baseUrl: "https://api.deepseek.com/v1/chat/completions",
   model: "deepseek-flash",
   temperature: 0.7,

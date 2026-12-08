@@ -88,6 +88,7 @@ export class PopupManager {
   private themeMode: ThemeMode = THEME_MODES.SYSTEM;
   // 当前弹窗对应的划词原文，用于失败后重试
   private lastSelectionText = "";
+  private lastPromptTemplate: string | undefined;
   private lastSelectionContext: SelectionContext | undefined;
   private immutableSelectionContext: SelectionContext | undefined;
   private immutableFallbackSourceUrl: string | undefined;
@@ -153,7 +154,8 @@ export class PopupManager {
     allowLegacyMessages = false,
     selectionContext?: SelectionContext,
     deferTranslation = false,
-    customPosition?: { left: number; top: number }
+    customPosition?: { left: number; top: number },
+    promptTemplate?: string
   ): HTMLElement {
     logger.log("显示弹窗", {
       requestId,
@@ -208,6 +210,7 @@ export class PopupManager {
     this.allowLegacyMessages = allowLegacyMessages;
     this.requestFinished = false;
     this.lastSelectionText = selection;
+    this.lastPromptTemplate = promptTemplate;
     this.lastSelectionContext = immutableSelectionContext;
     this.immutableSelectionContext = immutableSelectionContext;
     this.wordAnchor = wordAnchorFromSelection(immutableSelectionContext ?? extractSelectionContext(document, window, selection));
@@ -1274,6 +1277,7 @@ export class PopupManager {
     if (!text) return;
     const popup = this.currentPopup;
     const selectionContext = this.lastSelectionContext;
+    const promptTemplate = this.lastPromptTemplate;
 
     const requestId = createRequestId();
     this.currentRequestId = requestId;
@@ -1314,7 +1318,8 @@ export class PopupManager {
         text,
         selectionContext,
         thinkingEnabled: settings.thinkingEnabled ?? false,
-        bypassJargonVault,
+        bypassJargonVault: bypassJargonVault || Boolean(promptTemplate),
+        ...(promptTemplate ? { promptTemplate, prismMode: false } : {}),
       });
 
       // 后台前置校验失败（如缺少 API Key）时同步展示错误

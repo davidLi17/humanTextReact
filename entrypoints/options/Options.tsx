@@ -60,8 +60,11 @@ import { API_HINTS, API_PLATFORM_HINTS, MODEL_HINTS, QUICK_SETUP_APIS, QUICK_SET
 import "./Options.less";
 import SelectionContextHelp from "./SelectionContextHelp";
 import ChatGptWidthControl from "./ChatGptWidthControl";
+import SelectionPresetsControl from "./SelectionPresetsControl";
+import type { SelectionPreset } from "../shared/selectionPresets";
 
 interface Settings {
+  selectionPresets: SelectionPreset[];
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -1167,6 +1170,9 @@ function Options() {
                   开启后将折叠展示 AI 的推理思考链，清晰了解黑话翻译背后的拆解逻辑。
                 </div>
               </div>
+
+              <SelectionPresetsControl presets={settings.selectionPresets}
+                onChange={selectionPresets => patchInputs({ selectionPresets })} />
 
               <div className="setting-item">
                 <label htmlFor="genUiEnabled">自动交互讲解</label>

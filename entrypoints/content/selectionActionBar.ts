@@ -8,6 +8,7 @@ import {
 import { createLogger } from "@/entrypoints/shared/logger";
 import { createRequestId } from "@/entrypoints/shared/requestProtocol";
 import { SettingsUtils } from "@/entrypoints/shared/settingsUtils";
+import { normalizeSelectionPresets, type SelectionPreset } from "@/entrypoints/shared/selectionPresets";
 import { canShowOnboarding, dismissOnboarding, markOnboardingSeen, watchOnboardingCompletion } from "@/entrypoints/shared/onboarding";
 import {
   FontScaleController,
@@ -261,7 +262,8 @@ export function calculateActionBarPosition(
 export interface SelectionActionBarCallbacks {
   onTranslatePopup?: (
     text: string,
-    selectionContext?: SelectionContext
+    selectionContext?: SelectionContext,
+    promptTemplate?: string
   ) => void | Promise<void>;
   onOpenSidepanel?: (
     text: string,
@@ -275,6 +277,7 @@ export interface SelectionActionBarCallbacks {
 export class SelectionActionBar {
   private container: HTMLElement | null = null;
   private currentSelectedText = "";
+  private selectionPresets = normalizeSelectionPresets(undefined);
   private nativeDraft: { site: NativeChatSite; url: string } | undefined;
   private nativeNotice: HTMLElement | undefined;
   private nativeNoticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -479,6 +482,7 @@ export class SelectionActionBar {
   public hide(): void {
     ++this.onboardingRequest;
     this.removeOnboardingHint();
+    this.closePresetsMenu();
     if (!this.isVisible && (!this.container || this.container.style.display === "none")) {
       return;
     }
@@ -566,6 +570,7 @@ export class SelectionActionBar {
       >
         <span class="translator-action-text">浮窗翻译</span>
       </button>
+      <span class="translator-preset-actions" style="display:inline-flex;align-items:center;gap:3px"></span>
       <span class="translator-action-divider" aria-hidden="true"></span>
       <button
         type="button"
@@ -644,7 +649,67 @@ export class SelectionActionBar {
     targetDocument.body.appendChild(bar);
     applyFontScale(bar, this.fontScaleController.getValue());
     this.container = bar;
+    this.renderPresets();
     return bar;
+  }
+
+  private closePresetsMenu(): void {
+    const menu = this.container?.querySelector<HTMLElement>(".translator-presets-menu");
+    if (menu) menu.style.display = "none";
+    this.container?.querySelector(".translator-presets-more")?.setAttribute("aria-expanded", "false");
+  }
+
+  private renderPresets(): void {
+    const host = this.container?.querySelector<HTMLElement>(".translator-preset-actions");
+    if (!host) return;
+    host.replaceChildren();
+    const presets = this.selectionPresets.filter(item => item.name.trim() && item.prompt.trim());
+    const doc = host.ownerDocument;
+    const makeButton = (preset: SelectionPreset, inMenu = false) => {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.className = "translator-action-btn translator-preset-btn";
+      button.textContent = preset.name.trim();
+      button.title = preset.name.trim();
+      button.setAttribute("aria-label", preset.name.trim());
+      if (inMenu) button.setAttribute("role", "menuitem");
+      button.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        void this.handleTranslatePopupClick(preset.prompt);
+      });
+      return button;
+    };
+    presets.slice(0, 2).forEach(preset => host.appendChild(makeButton(preset)));
+    if (presets.length <= 2) return;
+    const more = doc.createElement("button");
+    more.type = "button";
+    more.className = "translator-action-btn translator-presets-more";
+    more.textContent = "更多";
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    const menu = doc.createElement("div");
+    menu.className = "translator-presets-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "更多预设提示词");
+    menu.style.display = "none";
+    presets.slice(2).forEach(preset => menu.appendChild(makeButton(preset, true)));
+    more.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const open = more.getAttribute("aria-expanded") !== "true";
+      more.setAttribute("aria-expanded", String(open));
+      menu.style.display = open ? "flex" : "none";
+      if (open) menu.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    });
+    menu.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        this.closePresetsMenu();
+        more.focus({ preventScroll: true });
+      }
+    });
+    host.append(more, menu);
   }
 
   private showNativeDraftError(doc: Document): void {
@@ -662,7 +727,7 @@ export class SelectionActionBar {
     this.nativeNoticeTimer = setTimeout(() => notice.remove(), 3000);
   }
 
-  private async handleTranslatePopupClick(): Promise<void> {
+  private async handleTranslatePopupClick(promptTemplate?: string): Promise<void> {
     const text = this.currentSelectedText;
     const selectionContext = this.currentSelectionContext;
     this.hide();
@@ -672,7 +737,7 @@ export class SelectionActionBar {
     logger.log("触发浮窗翻译", { textLength: text.length });
 
     if (this.customCallbacks?.onTranslatePopup) {
-      await this.customCallbacks.onTranslatePopup(text, selectionContext);
+      await this.customCallbacks.onTranslatePopup(text, selectionContext, promptTemplate);
       return;
     }
 
@@ -689,18 +754,25 @@ export class SelectionActionBar {
           requestId,
           false,
           useContext ? selectionContext : undefined,
-          false
+          false,
+          undefined,
+          promptTemplate
         );
-        await browser.runtime.sendMessage({
+        const response = await browser.runtime.sendMessage({
           action: MESSAGE_TYPES.TRANSLATE,
           requestId,
           text,
           selectionContext: useContext ? selectionContext : undefined,
           thinkingEnabled: settings.thinkingEnabled ?? false,
-          prismMode: settings.prismModeEnabled ?? false,
+          prismMode: promptTemplate ? false : settings.prismModeEnabled ?? false,
+          ...(promptTemplate ? { promptTemplate, bypassJargonVault: true } : {}),
         });
+        if (response?.success === false) {
+          this.popupManager.updateTranslation({ action: MESSAGE_TYPES.UPDATE_CONTENT_TRANSLATION, requestId, error: response.error || "翻译失败，请重试", done: true });
+        }
       } catch (error) {
         logger.error("触发浮窗翻译失败:", error);
+        this.popupManager.updateTranslation({ action: MESSAGE_TYPES.UPDATE_CONTENT_TRANSLATION, requestId, error: "翻译失败，请重试", done: true });
       }
     }
   }
@@ -1017,6 +1089,7 @@ export class SelectionActionBar {
     };
 
     const handleSelectionChange = () => {
+      if (this.isVisible && doc.activeElement && this.container?.contains(doc.activeElement)) return;
       const selection = win.getSelection();
       const roots = getSelectionShadowRoots(selection);
       const anchor = selection?.anchorNode;
@@ -1063,6 +1136,8 @@ export class SelectionActionBar {
       this.fontScaleController.hydrate(settings.fontScalePercent);
       this.contextualSelectionEnabled =
         settings.contextualSelectionEnabled === true;
+      this.selectionPresets = normalizeSelectionPresets(settings.selectionPresets);
+      this.renderPresets();
       const nativeChanged = this.showNativeFollowUp !== settings.showNativeFollowUp;
       this.showNativeFollowUp = settings.showNativeFollowUp;
       this.setShowSelectionToolbar(settings.showSelectionToolbar);
@@ -1075,6 +1150,8 @@ export class SelectionActionBar {
       this.fontScaleController.syncExternal(settings.fontScalePercent);
       this.contextualSelectionEnabled =
         settings.contextualSelectionEnabled === true;
+      this.selectionPresets = normalizeSelectionPresets(settings.selectionPresets);
+      this.renderPresets();
       const nativeChanged = this.showNativeFollowUp !== settings.showNativeFollowUp;
       this.showNativeFollowUp = settings.showNativeFollowUp;
       this.setShowSelectionToolbar(settings.showSelectionToolbar);

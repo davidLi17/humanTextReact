@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChatSession } from "../../entrypoints/shared/chatTypes";
+import { DEFAULT_SELECTION_PRESETS } from "../../entrypoints/shared/selectionPresets";
 
 interface RecordedModelRequest {
   authorization?: string;
@@ -494,6 +495,32 @@ async function inspectNativeSelectionPanel(
     await browserCdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});
   }
 }
+
+test("划词预设在嵌套 Shadow DOM 中直接出浮窗结果", async ({ harness }) => {
+  const article = await harness.context.newPage();
+  await article.goto(`${harness.server.baseUrl}/shadow-comments`);
+  await expect(article.locator("#translator-popup-style")).toHaveCount(1);
+  const toolbar = article.getByRole("toolbar", { name: "人话翻译快捷操作" });
+  for (const [index, preset] of DEFAULT_SELECTION_PRESETS.entries()) {
+    await dragSelectText(article, "#shadow-selection");
+    await expect(toolbar).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "举个例子", exact: true })).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "说人话", exact: true })).toBeVisible();
+    await expect(toolbar.getByRole("menuitem", { name: "有啥区别", exact: true })).toBeHidden();
+    if (index >= 2) await toolbar.getByRole("button", { name: "更多", exact: true }).click();
+    await toolbar.getByRole(index < 2 ? "button" : "menuitem", { name: preset.name, exact: true }).click();
+    await expect(article.locator(".translator-translated-text")).toContainText("本地浮窗翻译结果");
+    await expect(toolbar).toBeHidden();
+    expect(harness.server.modelRequests).toHaveLength(index + 1);
+    const messages = harness.server.modelRequests[index].body.messages;
+    expect(messages[0].content).toContain(preset.prompt);
+    expect(JSON.stringify(messages)).toContain(SELECTED_TEXT);
+    expect(JSON.stringify(messages)).toContain(CONTEXTUAL_PARAGRAPH);
+    expect(harness.context.pages().some(page => page.url().includes("sidepanel.html"))).toBe(false);
+    await article.locator(".translator-close-btn").click();
+  }
+  expect(harness.unexpectedExternalRequests).toEqual([]);
+});
 
 test("嵌套 open shadow 评论真实拖选定位、三个操作、段落上下文及编辑区排除", async ({ harness }, testInfo) => {
   const article = await harness.context.newPage();
