@@ -177,14 +177,11 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
     const message =
       searchTerm.trim() !== ""
         ? `没有符合"${searchTerm}"的搜索结果`
-        : "暂无翻译历史";
+        : "划一段看不懂的话，翻译结果会保存在这里。";
 
     return (
       <div className="empty-state-container">
         <p className="empty-history">{message}</p>
-        <div className="history-limit-hint">
-          注意：系统最多保留100条最近的历史记录
-        </div>
       </div>
     );
   };

@@ -827,6 +827,18 @@ export const POPUP_STYLES = /*css*/ `
     box-sizing: border-box;
   }
 
+  .translator-onboarding-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 4px 6px;
+    font-size: calc(12px * var(--ht-font-scale, 1));
+    line-height: 1.5;
+    color: inherit;
+    white-space: normal;
+  }
+
   @keyframes translatorActionBarFadeIn {
     from {
       opacity: 0;

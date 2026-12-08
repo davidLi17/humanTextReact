@@ -5,6 +5,7 @@ import { useAutoScroll } from "@/entrypoints/popup/hooks/useAutoScroll";
 import { ImageUtils } from "@/entrypoints/popup/utils/imageUtils";
 import { createLogger } from "@/entrypoints/shared/logger";
 import { SettingsUtils } from "@/entrypoints/shared/settingsUtils";
+import FirstUseGuide from "@/entrypoints/shared/FirstUseGuide";
 import { injectMarkdownStyles } from "@/shared/styles/markdown";
 import { initializeCodeCopy, parseMarkdown } from "@/shared/utils/markdown";
 import React, { useEffect } from "react";
@@ -218,6 +219,7 @@ const TranslationArea: React.FC<TranslationAreaProps> = ({
       )}
 
       <div className="translation-content">
+        {!translationState.showResult && !translationState.sourceText && <FirstUseGuide onOpenSettings={onOpenSettings} />}
         <div className="input-section">
           <div className="input-area">
             <SmartInput
