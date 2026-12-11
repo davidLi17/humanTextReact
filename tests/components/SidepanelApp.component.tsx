@@ -821,7 +821,7 @@ describe("Sidepanel App 真实 React 交互", () => {
     expect(request.messages.at(-1)).toMatchObject({ role: "user", content: "直接告诉我重点" });
   });
 
-  test("超过请求预算时保留草稿与原会话，不发送模型请求", async () => {
+  test("超过旧字符上限时仍发送完整历史与新问题", async () => {
     const pageContent = "网页背景唯一标记" + "甲".repeat(15_900);
     const attachedPage = createAttachedPageMessage(pageContent);
     const session = {
@@ -859,16 +859,14 @@ describe("Sidepanel App 真实 React 交互", () => {
     fireEvent.change(input, { target: { value: "这条草稿不能被清空" } });
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
 
-    expect(
-      (await screen.findAllByText(/超过 48000 个字符的保守上限/)).length
-    ).toBeGreaterThan(0);
-    expect((input as HTMLTextAreaElement).value).toBe("这条草稿不能被清空");
-    expect(getTranslateMessages(mock)).toHaveLength(0);
-    const stored = mock.localStore.sidepanel_chat_sessions as any[];
-    expect(stored).toHaveLength(1);
-    expect(stored[0].messages.map((message: any) => message.id)).toEqual(
-      session.messages.map((message) => message.id)
-    );
+    const request = await waitFor(() => {
+      const requests = getTranslateMessages(mock);
+      expect(requests).toHaveLength(1);
+      return requests[0];
+    });
+    expect(JSON.stringify(request.messages)).toContain(pageContent);
+    expect(JSON.stringify(request.messages)).toContain("历史内容".repeat(12_500));
+    expect(request.messages.at(-1)).toMatchObject({ role: "user", content: "这条草稿不能被清空" });
   });
 
   test("编辑与重新生成普通问题时都会带入已选网页原文", async () => {
@@ -1029,51 +1027,6 @@ describe("Sidepanel App 真实 React 交互", () => {
     });
     expect(remainingQueue.textContent).toContain("后续队列题");
     expect(remainingQueue.textContent).not.toContain("优先题");
-  });
-
-  test("超限的立即发送保留草稿，且不向原请求发 CLEANUP", async () => {
-    const session = {
-      id: "immediate-budget-session",
-      title: "立即发送预算测试",
-      createdAt: 100,
-      updatedAt: 100,
-      messages: [
-        {
-          id: "near-budget-history",
-          role: "user" as const,
-          content: "历史内容".repeat(11_950),
-          createdAt: 100,
-          status: "completed" as const,
-        },
-      ],
-    };
-    const mock = createBrowserMock({
-      sessions: [session],
-      activeSessionId: session.id,
-    });
-    setTestGlobal("browser", mock.browser);
-
-    render(<SidePanelApp />);
-    await screen.findByText("立即发送预算测试");
-    const input = screen.getByPlaceholderText(/输入追问、黑话术语或指令/);
-    fireEvent.change(input, { target: { value: "原请求" } });
-    fireEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(getTranslateMessages(mock)).toHaveLength(1));
-
-    const immediateDraft = "立即发送但超过预算".repeat(80);
-    fireEvent.change(input, { target: { value: immediateDraft } });
-    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
-
-    expect(
-      (await screen.findAllByText(/超过 48000 个字符的保守上限/)).length
-    ).toBeGreaterThan(0);
-    expect((input as HTMLTextAreaElement).value).toBe(immediateDraft);
-    expect(getTranslateMessages(mock)).toHaveLength(1);
-    expect(
-      mock.sentMessages.filter(
-        (message) => message.action === MESSAGE_TYPES.CLEANUP
-      )
-    ).toHaveLength(0);
   });
 
   test("清空 A 队列不影响 B，切回 B 后自动派发其队首", async () => {

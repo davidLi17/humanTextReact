@@ -197,17 +197,11 @@ describe("请求字符预算", () => {
     );
   });
 
-  test("超过默认上限时给出可执行的中文处理方式", () => {
-    const result = checkChatRequestBudget(
-      [{ role: "user", content: "长".repeat(DEFAULT_CHAT_REQUEST_MAX_CHARS + 1) }],
-      { maxChars: DEFAULT_CHAT_REQUEST_MAX_CHARS, systemPrompt: "规" }
-    );
-
-    expect(result).toMatchObject({
-      ok: false,
-      chars: DEFAULT_CHAT_REQUEST_MAX_CHARS + 2,
-      maxChars: DEFAULT_CHAT_REQUEST_MAX_CHARS,
+  test("默认不拦截长请求，仍支持显式的专用预算", () => {
+    const messages = [{ role: "user" as const, content: "长".repeat(60_220) }];
+    expect(checkChatRequestBudget(messages, { systemPrompt: "规" })).toMatchObject({
+      ok: true, chars: 60_221, maxChars: DEFAULT_CHAT_REQUEST_MAX_CHARS,
     });
-    expect(result.error).toContain("缩减所选网页段落或新建会话");
+    expect(checkChatRequestBudget(messages, { maxChars: 40_000, systemPrompt: "规" }).ok).toBe(false);
   });
 });
