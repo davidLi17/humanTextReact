@@ -3,7 +3,54 @@ import { lookupWebWordMark, openWebWordMark, removeWebWordMark, saveAnchoredWord
 import { JARGON_STORAGE_KEY } from "../../entrypoints/shared/jargonTypes";
 import { updateJargonItem } from "../../entrypoints/shared/jargonStorage";
 import { WEB_WORD_MARKS, WEB_WORD_PENDING } from "../../entrypoints/shared/webWordMarks";
-import { preserveGlobals, setTestGlobal } from "../helpers/testEnvironment";
+import { createMemoryBrowserStorage, preserveGlobals, setTestGlobal } from "../helpers/testEnvironment";
+
+test("侧栏追问收藏缺少定位或标签页已切换时仍保存，只有当前页选区写入标注", async () => {
+  const restore = preserveGlobals("browser");
+  const memory = createMemoryBrowserStorage();
+  const page = "https://www.bilibili.com/video/BV1rVCgzxEHU";
+  const panel = { id: "ext", url: "chrome-extension://ext/sidepanel.html?tabId=1" };
+  setTestGlobal("browser", {
+    ...memory.browser,
+    runtime: { id: "ext", getURL: (path: string) => `chrome-extension://ext/${path.replace(/^\//, "")}` },
+    tabs: { get: async () => ({ id: 1, url: page }) },
+  });
+  try {
+    for (const anchor of [undefined, { page: `${page}?p=2`, text: "RAG", before: "", after: "" }]) {
+      const result = await saveAnchoredWord({ term: "RAG", explanation: "先查资料再回答。", sourceUrl: page }, anchor, panel);
+      expect(result.marked).toBe(false);
+      expect(result.item.sourceUrl).toBe(page);
+    }
+    expect(memory.stores.local[JARGON_STORAGE_KEY]).toHaveLength(1);
+    expect(memory.stores.local[WEB_WORD_MARKS]).toBeUndefined();
+    const result = await saveAnchoredWord({ term: "RAG", explanation: "保留原释义" },
+      { page, text: "RAG", before: "", after: "" }, panel);
+    expect(result.marked).toBe(true);
+    expect(result.item.explanation).toBe("先查资料再回答。");
+    expect(memory.stores.local[WEB_WORD_MARKS]).toHaveLength(1);
+  } finally { restore(); }
+});
+
+test("保存仍拒绝其他扩展、子框架和无标签页来源", async () => {
+  const restore = preserveGlobals("browser");
+  const memory = createMemoryBrowserStorage();
+  const page = "https://www.bilibili.com/video/BV1rVCgzxEHU";
+  setTestGlobal("browser", {
+    ...memory.browser,
+    runtime: { id: "ext", getURL: (path: string) => `chrome-extension://ext/${path.replace(/^\//, "")}` },
+  });
+  try {
+    const sender = { id: "ext", frameId: 0, url: page, tab: { id: 1, url: page } };
+    for (const invalid of [{ ...sender, id: "other" }, { ...sender, frameId: 1 },
+      { ...sender, tab: undefined }, { ...sender, url: "file:///tmp/page.html" },
+      { id: "other", url: "chrome-extension://ext/sidepanel.html?tabId=1" }]) {
+      await expect(saveAnchoredWord({ term: "RAG", explanation: "先查资料" }, undefined, invalid))
+        .rejects.toThrow("无效的网页标注来源");
+    }
+    expect(memory.stores.local[JARGON_STORAGE_KEY]).toBeUndefined();
+    expect(memory.stores.local[WEB_WORD_MARKS]).toBeUndefined();
+  } finally { restore(); }
+});
 
 test("跨站保存只加标注，共用释义，切页和删除不影响其他标注", async () => {
   const restore = preserveGlobals("browser", "chrome", "fetch");

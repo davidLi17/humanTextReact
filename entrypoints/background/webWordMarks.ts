@@ -23,10 +23,14 @@ function panelUrl(sender: Sender): URL | undefined {
         actual.host === expected.host && actual.pathname === expected.pathname) return actual;
   } catch { /* invalid sender */ }
 }
-function contentPage(sender: Sender) {
+function contentSenderPage(sender: Sender) {
   const page = wordPage(sender.url);
   return sender.id === browser.runtime.id && sender.frameId === 0 &&
-    typeof sender.tab?.id === "number" && page === wordPage(sender.tab.url) ? page : undefined;
+    typeof sender.tab?.id === "number" ? page : undefined;
+}
+function contentPage(sender: Sender) {
+  const page = contentSenderPage(sender);
+  return page === wordPage(sender.tab?.url) ? page : undefined;
 }
 
 async function marks() {
@@ -37,7 +41,9 @@ export async function saveAnchoredWord(input: JargonInput, value: unknown, sende
   const anchor = validateWordAnchor(value);
   const panel = panelUrl(sender);
   const source = contentPage(sender);
-  if (!source && !panel) throw new Error("无效的网页标注来源");
+  // SPA navigation can leave sender.url and tab.url out of sync. Saving the
+  // definition only needs a trusted sender; adding a mark still needs an exact page.
+  if (!contentSenderPage(sender) && !panel) throw new Error("无效的网页标注来源");
   let sourceMatches = Boolean(anchor && anchor.page === source);
   if (anchor && panel) {
     const owner = panel.searchParams.get("tabId");
