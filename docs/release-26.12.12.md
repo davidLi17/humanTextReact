@@ -8,6 +8,7 @@
 
 - 新增 bilibili 回归测试在修改前复现 2 次「无效的网页标注来源」，分别覆盖无选区浮窗与带选区收藏。
 - `bun test ./tests/integration/popupJargonEditor.test.ts ./tests/integration/webWordMarks.test.ts ./tests/integration/jargonVault.test.js ./tests/unit/webWordMarks.test.ts`：28 条通过、0 条失败。
+- 两份修改的测试文件通过定向 TypeScript 类型检查，0 个错误，不生成构建文件；模拟标签页显式使用 Chrome 标签页类型。
 - 浮窗测试使用真实表单和后台消息处理器、内存扩展存储，检查成功提示、表单关闭、词条持久保存和来源链接；另覆盖侧栏追问缺少定位、切换页面、当前页标注、去重及无效来源拒绝。
 - 没有删除旧测试，没有本地全量测试、整包编译或浏览器实测；未调用真实模型。
 

@@ -40,7 +40,7 @@ test("保存仍拒绝其他扩展、子框架和无标签页来源", async () =>
     runtime: { id: "ext", getURL: (path: string) => `chrome-extension://ext/${path.replace(/^\//, "")}` },
   });
   try {
-    const sender = { id: "ext", frameId: 0, url: page, tab: { id: 1, url: page } };
+    const sender = { id: "ext", frameId: 0, url: page, tab: { id: 1, url: page } as Browser.tabs.Tab };
     for (const invalid of [{ ...sender, id: "other" }, { ...sender, frameId: 1 },
       { ...sender, tab: undefined }, { ...sender, url: "file:///tmp/page.html" },
       { id: "other", url: "chrome-extension://ext/sidepanel.html?tabId=1" }]) {

@@ -39,7 +39,7 @@ describe("Content 浮窗生词本编辑器", () => {
     const replies: any[] = [];
     const mock = createBrowser((request) => new Promise((resolve) => {
       MessageHandler.handleRuntimeMessage(request, {
-        id: "ext", frameId: 0, url: originalUrl, tab: { id: 1, url: currentUrl },
+        id: "ext", frameId: 0, url: originalUrl, tab: { id: 1, url: currentUrl } as Browser.tabs.Tab,
       }, (response) => { replies.push(response); resolve(response); });
     }));
     Object.assign(mock.storage, memory.browser.storage);
