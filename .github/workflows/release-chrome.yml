@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       replace_pending_version:
-        description: "本轮仅以26.12.6.1替换26.12.6（空值保持待审阻断）"
+        description: "本轮仅以 26.12.12.2 替换待审的 26.12.12.1"
         required: false
         default: ""
         type: string
@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/cws-26.12.12.2' && inputs.replace_pending_version == '26.12.12.1'
     runs-on: ubuntu-latest
     env:
       CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
@@ -29,6 +30,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: v26.12.12.2
+
+      - name: Pin the original release and load only the dispatch guard
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "a49d2951a3c549aa8d4dba70f659c072aa7e729c" ]]
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git diff --exit-code HEAD "$GITHUB_SHA" -- . ':!.github/scripts/cws-release-guard.ts' ':!.github/workflows/release-chrome.yml'
+          git show "$GITHUB_SHA:.github/scripts/cws-release-guard.ts" > "$RUNNER_TEMP/cws-release-guard.ts"
 
       - name: Check Chrome Web Store configuration
         env:
@@ -118,7 +129,7 @@ jobs:
           PACKAGE_VERSION: ${{ steps.package.outputs.version }}
           REPLACE_PENDING_VERSION: ${{ inputs.replace_pending_version || '' }}
         run: |
-          bun run .github/scripts/cws-release-guard.ts
+          bun run "$RUNNER_TEMP/cws-release-guard.ts"
 
       - name: Upload package to Chrome Web Store
         if: steps.store_guard.outputs.skip_upload != 'true'
@@ -204,3 +215,14 @@ jobs:
             | tee /tmp/cws-publish.json
 
           echo "Submitted version ${{ steps.package.outputs.version }} to Chrome Web Store review."
+
+      - name: Read back the submitted or published version
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          ITEM="publishers/${CWS_PUBLISHER_ID}/items/${CWS_EXTENSION_ID}"
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            "https://chromewebstore.googleapis.com/v2/${ITEM}:fetchStatus" \
+            | jq '{submittedItemRevisionStatus, publishedItemRevisionStatus}'

@@ -39,11 +39,14 @@ function versions(revision: Revision | undefined): string[] {
 }
 
 function verifyOptIn(config: ReleaseGuardConfig): void {
-  if (config.replacePendingVersion !== "26.12.6" || config.packageVersion !== "26.12.6.1") {
-    throw new Error("Review replacement is authorized only for 26.12.6 to 26.12.6.1");
-  }
-  if (config.eventName !== "workflow_dispatch" || config.refType !== "tag" || config.refName !== `v${config.packageVersion}`) {
-    throw new Error("Pending-review replacement requires workflow_dispatch on the exact packaged version tag");
+  const current = config.replacePendingVersion === "26.12.12.1" && config.packageVersion === "26.12.12.2";
+  const previous = config.replacePendingVersion === "26.12.6" && config.packageVersion === "26.12.6.1";
+  if (!current && !previous) throw new Error("Review replacement is authorized only for the specified release pairs");
+  const expectedRef = current
+    ? config.refType === "branch" && config.refName === "release/cws-26.12.12.2"
+    : config.refType === "tag" && config.refName === `v${config.packageVersion}`;
+  if (config.eventName !== "workflow_dispatch" || !expectedRef) {
+    throw new Error("Pending-review replacement requires workflow_dispatch on the exact release ref");
   }
   if (!config.publisherId || !config.itemId) throw new Error("Missing expected publisher/item identity");
 }
