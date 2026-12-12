@@ -3697,7 +3697,7 @@ export default function SidePanelApp() {
             onClick={handleCopyAllSession}
           >
             {copyAllSuccess ? (
-              <CheckOne theme="filled" size="18" fill="#10b981" />
+              <CheckOne theme="filled" size="18" fill="var(--color-success)" />
             ) : (
               <Copy theme="outline" size="18" />
             )}
@@ -3817,7 +3817,15 @@ export default function SidePanelApp() {
           <div className="quick-bar-right">
             <ThemeModeSelector
               value={themeMode}
-              onChange={(mode) => setThemeMode(mode)}
+              onChange={async (mode) => {
+                setThemeMode(mode);
+                try {
+                  await SettingsUtils.setSetting("theme", mode);
+                } catch (error) {
+                  setThemeMode(themeMode);
+                  logger.error("保存主题设置失败:", error);
+                }
+              }}
             />
           </div>
         </div>
@@ -4009,7 +4017,7 @@ export default function SidePanelApp() {
                 <BookOne
                   theme="two-tone"
                   size="36"
-                  fill={["#6366f1", "#e0e7ff"]}
+                  fill={["var(--color-action)", "var(--color-primary-light)"]}
                   className="vault-shortcut-icon"
                 />
                 <span className="vault-shortcut-desc">
@@ -4544,9 +4552,9 @@ export default function SidePanelApp() {
                               <CheckOne
                                 theme="filled"
                                 size="13"
-                                fill="#10b981"
+                                fill="var(--color-success)"
                               />
-                              <span style={{ color: "#10b981" }}>
+                              <span style={{ color: "var(--color-success)" }}>
                                 已存入生词本
                               </span>
                             </>
@@ -4574,9 +4582,9 @@ export default function SidePanelApp() {
                               <CheckOne
                                 theme="filled"
                                 size="13"
-                                fill="#10b981"
+                                fill="var(--color-success)"
                               />
-                              <span style={{ color: "#10b981" }}>已复制</span>
+                              <span style={{ color: "var(--color-success)" }}>已复制</span>
                             </>
                           ) : (
                             <>
@@ -4599,19 +4607,9 @@ export default function SidePanelApp() {
                       <div
                         className="web-reading-continue-bar"
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          flexWrap: "wrap",
-                          gap: 8,
-                          margin: "8px 0 4px",
                           padding: "8px 12px",
-                          borderRadius: 10,
-                          border: "1px dashed var(--color-primary)",
-                          background: "var(--color-primary-light)",
                           fontSize:
                             "calc(12px * var(--ht-font-scale, 1))",
-                          color: "var(--color-text-secondary)",
                         }}
                       >
                         <span>
@@ -4628,27 +4626,8 @@ export default function SidePanelApp() {
                             Boolean(activeWebReadingProgress.pendingRequestId)
                           }
                           style={{
-                            border: "none",
-                            borderRadius: 999,
-                            padding: "5px 12px",
                             fontSize:
                               "calc(12px * var(--ht-font-scale, 1))",
-                            fontWeight: 600,
-                            whiteSpace: "nowrap",
-                            cursor:
-                              isStreaming ||
-                              isExtractingPage ||
-                              activeWebReadingProgress.pendingRequestId
-                                ? "not-allowed"
-                                : "pointer",
-                            opacity:
-                              isStreaming ||
-                              isExtractingPage ||
-                              activeWebReadingProgress.pendingRequestId
-                                ? 0.55
-                                : 1,
-                            background: "var(--color-primary)",
-                            color: "#ffffff",
                           }}
                           onClick={handleContinueWebReading}
                         >

@@ -1,7 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import "@/entrypoints/popup/style.less";
 import "./App.less";
 
 const rootElement = document.getElementById("root");

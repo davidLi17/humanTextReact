@@ -1,4 +1,15 @@
+// 弹窗和侧栏共用此组件，两处入口都通过 data-theme 切换。
 .prism-result-container {
+  --prism-divider: rgba(22, 22, 22, .05);
+  --prism-border: #E9E9E9;
+  --prism-border-hover: #DEDEDE;
+  --prism-bg: #FAFAFA;
+  --prism-hover: #F4F4F4;
+  --prism-text: #161616;
+  --prism-secondary: #70696B;
+  --prism-selected: #F6DED7;
+  --prism-action: #A35035;
+
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -10,13 +21,13 @@
     justify-content: space-between;
     gap: 8px;
     padding-bottom: 6px;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    border-bottom: 1px solid var(--prism-divider);
     flex-wrap: wrap;
 
     .prism-tab-list {
       display: flex;
       gap: 4px;
-      background: rgba(0, 0, 0, 0.04);
+      background: var(--prism-bg);
       padding: 3px;
       border-radius: 8px;
 
@@ -24,27 +35,25 @@
         border: none;
         background: transparent;
         padding: 4px 8px;
-        border-radius: 6px;
+        border-radius: 8px;
         font-size: calc(12px * var(--ht-font-scale, 1));
         font-weight: 500;
-        color: #64748b;
+        color: var(--prism-secondary);
         cursor: pointer;
         display: flex;
         align-items: center;
         gap: 4px;
-        transition: all 0.15s ease;
+        transition: all 120ms ease;
         position: relative;
 
         &:hover {
-          color: #0f172a;
-          background: rgba(255, 255, 255, 0.6);
+          color: var(--prism-text);
+          background: var(--prism-hover);
         }
 
         &.active {
-          background: #ffffff;
-          color: #059669;
-          font-weight: 600;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+          background: var(--prism-selected);
+          color: var(--prism-action);
         }
 
         .prism-tab-emoji {
@@ -56,7 +65,7 @@
           width: 5px;
           height: 5px;
           border-radius: 50%;
-          background: #10b981;
+          background: #B45435;
           animation: pulseDot 1.2s infinite ease-in-out;
         }
       }
@@ -67,43 +76,31 @@
       align-items: center;
       gap: 6px;
 
-      .prism-copy-corporate-btn {
+      .prism-copy-corporate-btn,
+      .prism-copy-current-btn {
         display: flex;
         align-items: center;
         gap: 4px;
-        border: 1px solid rgba(59, 130, 246, 0.3);
-        background: rgba(59, 130, 246, 0.08);
-        color: #2563eb;
+        border: 1px solid var(--prism-border);
+        background: var(--prism-bg);
+        color: var(--prism-secondary);
         padding: 3px 8px;
-        border-radius: 6px;
+        border-radius: 8px;
         font-size: calc(11px * var(--ht-font-scale, 1));
         font-weight: 500;
         cursor: pointer;
-        transition: all 0.15s ease;
+        transition: all 120ms ease;
 
         &:hover {
-          background: rgba(59, 130, 246, 0.16);
-          transform: translateY(-1px);
+          background: var(--prism-hover);
+          border-color: var(--prism-border-hover);
+          color: var(--prism-text);
         }
       }
 
       .prism-copy-current-btn {
-        display: flex;
-        align-items: center;
         gap: 3px;
-        border: 1px solid rgba(0, 0, 0, 0.08);
-        background: transparent;
-        color: #64748b;
         padding: 3px 7px;
-        border-radius: 6px;
-        font-size: calc(11px * var(--ht-font-scale, 1));
-        cursor: pointer;
-        transition: all 0.15s ease;
-
-        &:hover {
-          background: rgba(0, 0, 0, 0.04);
-          color: #0f172a;
-        }
       }
     }
   }
@@ -126,48 +123,13 @@
 
 /* 深色模式适配 */
 [data-theme="dark"] .prism-result-container {
-  .prism-tab-header {
-    border-bottom-color: rgba(255, 255, 255, 0.08);
-
-    .prism-tab-list {
-      background: rgba(255, 255, 255, 0.06);
-
-      .prism-tab-item {
-        color: #94a3b8;
-
-        &:hover {
-          color: #f8fafc;
-          background: rgba(255, 255, 255, 0.1);
-        }
-
-        &.active {
-          background: #334155;
-          color: #34d399;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-        }
-      }
-    }
-
-    .prism-header-actions {
-      .prism-copy-corporate-btn {
-        background: rgba(59, 130, 246, 0.16);
-        color: #60a5fa;
-        border-color: rgba(96, 165, 250, 0.4);
-
-        &:hover {
-          background: rgba(59, 130, 246, 0.25);
-        }
-      }
-
-      .prism-copy-current-btn {
-        border-color: rgba(255, 255, 255, 0.1);
-        color: #94a3b8;
-
-        &:hover {
-          background: rgba(255, 255, 255, 0.08);
-          color: #f8fafc;
-        }
-      }
-    }
-  }
+  --prism-divider: rgba(255, 255, 255, .06);
+  --prism-border: rgba(255, 255, 255, .09);
+  --prism-border-hover: rgba(255, 255, 255, .18);
+  --prism-bg: #1F1F1F;
+  --prism-hover: #323232;
+  --prism-text: #FDFDFD;
+  --prism-secondary: #BEB6B8;
+  --prism-selected: #48261B;
+  --prism-action: #EAA088;
 }

@@ -6,9 +6,13 @@
   color: inherit;
   background: var(--color-bg-primary);
   border: 1px solid var(--color-border);
-  border-radius: 5px;
+  border-radius: 8px;
   padding: 4px 8px;
   cursor: pointer;
+  &:hover:not(:disabled) {
+    background: var(--color-bg-hover);
+    border-color: var(--color-border-hover);
+  }
   &:disabled { opacity: 0.6; cursor: not-allowed; }
 }
 .progress-draft {
@@ -16,7 +20,8 @@
   overflow-y: auto;
   padding: 8px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: 12px;
+  background: var(--color-bg-card);
   .progress-draft-heading {
     display: flex;
     justify-content: space-between;
@@ -30,8 +35,10 @@
     box-sizing: border-box;
     resize: vertical;
     color: inherit;
-    background: transparent;
+    background: var(--color-bg-secondary);
     border: 1px solid var(--color-border);
+    border-radius: 8px;
+    &:focus { outline: none; border-color: var(--color-border-strong); }
     margin: 4px 0;
   }
   [role="status"] { margin-inline-start: 6px; }
