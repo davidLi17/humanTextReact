@@ -4,6 +4,7 @@ import type { Spec } from "@json-render/core";
 import { explanationCatalog } from "@/entrypoints/shared/genui/catalog";
 import type { ExplanationSpec } from "@/entrypoints/shared/genui/types";
 import { TreeInspector, ConceptTabs, CompareTable, StepViewer } from "./components/ExplanationControls";
+import { FlowDiagram, VariablePlot } from "./components/Diagrams";
 import { ExplanationChart } from "./components/ExplanationChart";
 
 // Host-only identity is added AFTER profile validation and never accepted from a model/import.
@@ -19,6 +20,8 @@ const registry = {
   ConceptTabs: ({ element }) => <ConceptTabs elementId={element.props.__hostElementId} tabs={element.props.tabs} />,
   CompareTable: ({ element }) => <CompareTable elementId={element.props.__hostElementId} columns={element.props.columns} rows={element.props.rows} />,
   StepViewer: ({ element }) => <StepViewer elementId={element.props.__hostElementId} steps={element.props.steps} />,
+  FlowDiagram: ({ element }) => <FlowDiagram {...element.props} elementId={element.props.__hostElementId} />,
+  VariablePlot: ({ element }) => <VariablePlot {...element.props} elementId={element.props.__hostElementId} />,
   Chart: ({ element }) => <ExplanationChart {...element.props} />,
 } satisfies ComponentRegistry;
 export const ExplanationRenderer = createRenderer(explanationCatalog, registry);

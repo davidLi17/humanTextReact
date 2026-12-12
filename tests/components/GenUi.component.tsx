@@ -65,3 +65,40 @@ describe("GenUI local registry", () => {
     expect(screen.getByText("生成中")).toBeTruthy();
   });
 });
+
+test("同图切换路径、拖动数值，放大与收起保留选择", async () => {
+  const diagram = attachment();
+  diagram.spec = { root: "root", elements: {
+    root: { type: "Card", props: {}, children: ["route", "meter"] },
+    route: { type: "FlowDiagram", children: [], props: {
+      nodes: [{ id: "a", label: "终端" }, { id: "b", label: "缓存" }, { id: "c", label: "来源" }],
+      routes: [
+        { label: "命中", links: [{ from: "b", to: "a", label: "读取副本" }] },
+        { label: "未命中", links: [{ from: "b", to: "c", label: "请求原文" }, { from: "c", to: "b", label: "回填" }] },
+      ],
+    } },
+    meter: { type: "VariablePlot", children: [], props: {
+      label: "速度", unit: "MB/s", min: 1, max: 20, step: 1, initial: 5,
+      outputs: [{ operation: "divide", factor: 100, label: "用时", unit: "秒" }],
+    } },
+  } };
+  const changes: unknown[] = [];
+  render(<GenUiMessageCard {...props} attachment={diagram} onStateChange={next => changes.push(next)} />);
+  expect(screen.getByRole("img", { name: /缓存 → 终端/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "未命中" }));
+  expect(screen.queryByText("读取副本")).toBeNull();
+  expect(screen.getByRole("img", { name: /来源 → 缓存 · 回填/ })).toBeTruthy();
+  const meter = screen.getByRole("meter");
+  expect(meter.getAttribute("aria-valuenow")).toBe("20");
+  expect((meter.firstElementChild as HTMLElement).style.width).toBe("20%");
+  const slider = screen.getByRole("slider");
+  fireEvent.change(slider, { target: { value: "10" } });
+  fireEvent.keyUp(slider, { key: "ArrowRight" });
+  expect(meter.getAttribute("aria-valuenow")).toBe("10");
+  expect((meter.firstElementChild as HTMLElement).style.width).toBe("10%");
+  for (const name of ["放大", "退出放大", "收起", "展开图解"]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+  }
+  expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("10");
+  expect(changes.at(-1)).toEqual({ route: { route: 1 }, meter: { value: 10 } });
+});

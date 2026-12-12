@@ -1,3 +1,4 @@
+import { Picture } from "@icon-park/react";
 import { canUseDeepSeekWeb } from "../shared/deepSeekWeb";
 import { PilotToggle, PilotTrace, usePilot, pilotEnabled } from "pilot-panel";
 import { ReuseWebWord, SavedWebWordCard } from "./components/WebWordCards";
@@ -136,8 +137,9 @@ import type { MemoryTurn, MemoryInput } from "../shared/explanationMemory";
 import JargonVaultPanel from "./components/JargonVaultPanel";
 import JargonSaveDialog from "./components/JargonSaveDialog";
 import PrismResultTabs from "./components/PrismResultTabs";
+import { TOOL_UNSUPPORTED } from "@/entrypoints/shared/genui/tool";
 import GenUiMessageCard from "./genui/GenUiMessageCard";
-import { useGenUiRequest, useGenUiFeature, acceptGenUiCompletion, prepareAutoGenUiRequest } from "./genui/useGenUiRequest";
+import { useGenUiRequest, useGenUiFeature, acceptGenUiCompletion, prefersTextOnly, prepareAutoGenUiRequest } from "./genui/useGenUiRequest";
 import { getAssistantReadableContent } from "@/entrypoints/shared/chatTypes";
 import { normalizeGenUiAttachment, normalizeGenUiSessions } from "@/entrypoints/shared/genui/profile";
 import type { GenUiAttachment, GenUiRequestMeta } from "@/entrypoints/shared/genui/types";
@@ -441,6 +443,8 @@ export default function SidePanelApp() {
   const chatContentRef = useRef<HTMLElement>(null);
   const activeRequestIdRef = useRef<string | undefined>(undefined);
   const sendSidepanelRequest = (request: any) => sendImageRequest(request, () => activeRequestIdRef.current === request.requestId);
+  const toolsRejected = useRef(false);
+  const [drawingId, setDrawingId] = useState<string>();
   const genUiRequestRef = useRef<{ requestId: string; meta: GenUiRequestMeta; automatic?: boolean } | undefined>(undefined);
   const activeRequestOwnerRef = useRef<ActiveSidepanelRequest | undefined>(
     undefined
@@ -682,7 +686,10 @@ export default function SidePanelApp() {
     if (pilotEnabled) pilot.finish(requestId, stopped);
     activeRequestIdRef.current = transition.activeRequestId;
     activeRequestOwnerRef.current = transition.owner;
-    if (genUiRequestRef.current?.requestId === requestId) genUiRequestRef.current = undefined;
+    if (genUiRequestRef.current?.requestId === requestId) {
+      if (!genUiRequestRef.current.automatic) setDrawingId(undefined);
+      genUiRequestRef.current = undefined;
+    }
     if (overviewRequestIdRef.current === requestId) {
       overviewRequestIdRef.current = undefined;
     }
@@ -851,6 +858,7 @@ export default function SidePanelApp() {
     void initSettings();
 
     const unsubscribe = SettingsUtils.onSettingsChanged((newSettings) => {
+      toolsRejected.current = false;
       const supported = canUseDeepSeekWeb(newSettings);
       setWebAvailable(supported);
       requestSettingsRef.current = {
@@ -988,28 +996,28 @@ export default function SidePanelApp() {
     payload: ChatPayloadMessage[],
     enabled = true
   ) => {
-    if (!genUiFeature.enabled || !enabled) return {};
+    if (!genUiFeature.enabled || !enabled || toolsRejected.current ||
+        prefersTextOnly(history.findLast(item => item.role === "user")?.content ?? "")) return {};
     const meta = prepareAutoGenUiRequest(history, payload, assistantMessageId);
     genUiRequestRef.current = { requestId, meta, automatic: true };
     return { autoGenUi: true, genUiRequest: meta };
   };
   const handleGenerateGenUi = useGenUiRequest({
-    enabled: genUiFeature.enabled,
+    enabled: genUiFeature.ready,
     canStart: () => !activeRequestIdRef.current && !isStreaming && !isExtractingPage && !isManualDispatching,
     getSession: () => sessionsRef.current.find((session) => session.id === activeSessionIdRef.current),
-    start: (owner, meta, user, assistant) => {
+    start: (owner, meta) => {
       registerActiveRequest(owner);
       genUiRequestRef.current = { requestId: owner.requestId, meta };
-      const next = sessionsRef.current.map((session) => session.id === owner.sessionId
-        ? { ...session, messages: [...session.messages, user, assistant], updatedAt: Date.now() } : session);
-      sessionsRef.current = next;
-      setSessions(next);
+      setDrawingId(owner.assistantMessageId);
       setIsStreaming(true);
-      void saveSessionsToStorage(next);
-      scrollToBottom(true);
     },
     isPending: (owner) => activeRequestIdRef.current === owner.requestId,
-    fail: (owner, error) => markAssistantMessageAsError(owner.sessionId, owner.assistantMessageId, error, owner.requestId),
+    fail: (owner, error) => {
+      if (!clearActiveRequest(owner.requestId)) return;
+      setIsStreaming(false);
+      showToast(error);
+    },
     showError: showToast,
   });
   const updateGenUiViewState = (sessionId: string, messageId: string, artifact: GenUiAttachment, viewState: NonNullable<GenUiAttachment["viewState"]>) => {
@@ -1159,7 +1167,32 @@ export default function SidePanelApp() {
         const preview = !done
           ? normalizeGenUiAttachment(message.genUiPreview)
           : undefined;
-        const rejectedGenUi = Boolean(manualGenUi && !error && !attachment);
+        if (genUiRequest && error === TOOL_UNSUPPORTED) toolsRejected.current = true;
+        if (manualGenUi) {
+          if (!clearActiveRequest(requestId)) return;
+          setIsStreaming(false);
+          // A manual request owns only the illustration. Never replace the answer,
+          // its evidence, reasoning, status or the following conversation.
+          if (!attachment || !Object.values(attachment.spec.elements).some(element =>
+            ["FlowDiagram", "VariablePlot", "Chart", "TreeInspector", "CompareTable"].includes(element.type))) {
+            showToast("这次没能画出合适的图，可点「画给我看」重试。");
+            return;
+          }
+          const illustration = !attachment.fallbackText && typeof content === "string"
+            ? normalizeGenUiAttachment({ ...attachment, fallbackText: content }) ?? attachment
+            : attachment;
+          const next = sessionsRef.current.map(session => session.id !== owner.sessionId ? session : {
+            ...session,
+            messages: session.messages.map(entry =>
+              entry.id === owner.assistantMessageId && entry.role === "assistant" && entry.status === "completed"
+                ? { ...entry, genUi: illustration, genUiWarning: message.genUiWarning || undefined }
+                : entry),
+          });
+          sessionsRef.current = next;
+          setSessions(next);
+          void saveSessionsToStorage(next);
+          return;
+        }
         const targetSessionId = owner.sessionId;
         if (done && !error && owner.sessionId === activeSessionIdRef.current) {
           setMemoryTurns(old => {
@@ -1178,9 +1211,7 @@ export default function SidePanelApp() {
             const lastMsg = messages[messageIndex];
 
             if (lastMsg && lastMsg.role === "assistant") {
-              const updatedContent = manualGenUi
-                ? (attachment && typeof content === "string" ? content : lastMsg.content)
-                : content ?? lastMsg.content;
+              const updatedContent = content ?? lastMsg.content;
               const suggestedQuestions =
                 done && updatedContent
                   ? extractSuggestedQuestions(
@@ -1196,16 +1227,16 @@ export default function SidePanelApp() {
                 genUiPending: !done && Boolean(message.genUiPending),
                 genUiWarning: message.genUiWarning || undefined,
                 reasoningContent:
-                  manualGenUi ? undefined : reasoningContent ?? lastMsg.reasoningContent,
+                  reasoningContent ?? lastMsg.reasoningContent,
                 hasReasoning:
-                  manualGenUi ? false : Boolean(reasoningContent) || lastMsg.hasReasoning,
+                  Boolean(reasoningContent) || lastMsg.hasReasoning,
                 suggestedQuestions,
-                status: error || rejectedGenUi
+                status: error
                   ? "error"
                   : done
                   ? "completed"
                   : "streaming",
-                errorMessage: manualGenUi && (error || rejectedGenUi) ? "交互讲解未通过校验，请重试或继续阅读原回答。" : error || undefined,
+                errorMessage: error || undefined,
                 resultSource: resultSource ?? lastMsg.resultSource,
               };
               messages[messageIndex] = updatedMsg;
@@ -3215,6 +3246,7 @@ export default function SidePanelApp() {
               focus: refinementMeta.targetExcerpt,
             } : {}) : undefined,
         ...automaticGenUiParams(currentRequestId, assistantMessageId, historyMessages, messagesPayload,
+          currentSession.messages[targetAssistantIndex]?.errorMessage !== TOOL_UNSUPPORTED &&
           !replayPrompt && !groundedGoalMeta && !conversationRecapMeta && !(refinementMeta ? false : requestSettingsRef.current.prismMode)),
       })) as WebReadingResponse;
       if (response?.success === false) {
@@ -4483,7 +4515,7 @@ export default function SidePanelApp() {
                         )}
                         {message.content || message.genUi || message.genUiPreview ? (
                           <>
-                            {message.content && !(message.genUi && message.content === message.genUi.fallbackText) && (
+                            {message.content && (
                               <PrismResultTabs
                                 content={groundedResult?.content ?? message.content}
                                 isStreaming={message.status === "streaming"}
@@ -4568,6 +4600,15 @@ export default function SidePanelApp() {
                     {/* 卡片底部操作 */}
                     {message.content && message.role === "assistant" && (
                       <div className="bubble-footer">
+                        {message.status === "completed" && !message.genUi && genUiFeature.ready && (
+                          <button type="button" className="action-link-btn draw-answer"
+                            disabled={isStreaming || isExtractingPage || isManualDispatching}
+                            title="用当前模型给这条回答补图，会发送一次请求"
+                            onClick={() => void handleGenerateGenUi(message.id)}>
+                            <Picture theme="outline" size="14" />
+                            {drawingId === message.id ? "正在画图…" : "画给我看"}
+                          </button>
+                        )}
                         <div className="refinement-action-group" onMouseDown={e => e.preventDefault()}>
                           <button
                             type="button"

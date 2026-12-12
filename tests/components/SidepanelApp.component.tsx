@@ -1976,6 +1976,58 @@ describe("Sidepanel GenUI request lifecycle", () => {
     fireEvent.change(input, { target: { value: "讲解这个目录的层级关系" } });
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
   }
+  test("关闭自动讲解仍可手动补图，沿用原回答，失败可重试，无额外对话", async () => {
+    const pending = createDeferred<any>();
+    const mock = createBrowserMock({
+      sessions: [createOngoingSession()], activeSessionId: "ongoing-session",
+      runtimeSendMessage: message => message.responseMode ? pending.promise : { success: true },
+    });
+    mock.localStore.sidepanel_genui_enabled = false;
+    setTestGlobal("browser", mock.browser);
+    render(<SidePanelApp />);
+    const draw = await screen.findByRole("button", { name: "画给我看" });
+    expect(getTranslateMessages(mock)).toHaveLength(0);
+    fireEvent.click(draw);
+    const first = await waitFor(() => {
+      expect(getTranslateMessages(mock)).toHaveLength(1);
+      return getTranslateMessages(mock)[0];
+    });
+    expect(first.responseMode).toBe("genui-v1");
+    expect(screen.getByText("之前的回答")).toBeTruthy();
+    act(() => mock.emitRuntimeMessage({ ...terminal(first), error: "failed", genUi: undefined }));
+    expect(screen.queryByLabelText("交互讲解卡片")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "画给我看" }));
+    const second = await waitFor(() => {
+      expect(getTranslateMessages(mock)).toHaveLength(2);
+      return getTranslateMessages(mock)[1];
+    });
+    act(() => mock.emitRuntimeMessage(terminal(first)));
+    expect(screen.queryByLabelText("交互讲解卡片")).toBeNull();
+    act(() => mock.emitRuntimeMessage(terminal(second)));
+    await act(async () => { pending.resolve({ success: true }); });
+    expect(await screen.findByLabelText("交互讲解卡片")).toBeTruthy();
+    expect(screen.getByText("之前的回答")).toBeTruthy();
+    await waitFor(() => {
+      const messages = (mock.localStore.sidepanel_chat_sessions as any[])[0].messages;
+      expect(messages).toHaveLength(2);
+      expect(messages[1]).toMatchObject({ content: "之前的回答", status: "completed", genUi: { id: "local-card" } });
+    });
+  });
+  test("不支持工具时等用户点击重试才请求纯文字", async () => {
+    const mock = createBrowserMock({ sessions: [createOngoingSession()], activeSessionId: "ongoing-session" });
+    setTestGlobal("browser", mock.browser);
+    render(<SidePanelApp />);
+    await askQuestion();
+    const first = await waitFor(() => {
+      expect(getTranslateMessages(mock)).toHaveLength(1);
+      return getTranslateMessages(mock)[0];
+    });
+    act(() => mock.emitRuntimeMessage({ ...terminal(first), content: "", genUi: undefined, error: "当前模型不支持自动图解，点重试可获取文字回答。" }));
+    expect(getTranslateMessages(mock)).toHaveLength(1);
+    fireEvent.click(await screen.findByRole("button", { name: "重试" }));
+    await waitFor(() => expect(getTranslateMessages(mock)).toHaveLength(2));
+    expect(getTranslateMessages(mock)[1].autoGenUi).toBeUndefined();
+  });
   test("normal question shows text and interactive card in one answer, restores state and supplies follow-up context", async () => {
     const pending = createDeferred<any>();
     const mock = createBrowserMock({ sessions: [createOngoingSession()], activeSessionId: "ongoing-session", runtimeSendMessage: (message) => message.responseMode ? pending.promise : { success: true } });

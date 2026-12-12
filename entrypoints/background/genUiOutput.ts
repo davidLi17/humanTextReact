@@ -1,3 +1,4 @@
+import { plotValue, formatNumber } from "@/entrypoints/shared/genui/plot";
 import { AUTO_GENUI_FALLBACK_MAX_CHARS, parseGeneratedUiEnvelope, parseGeneratedUiToolEnvelope } from "@/entrypoints/shared/genui/parse";
 import { idSchema } from "@/entrypoints/shared/genui/catalog";
 import { jsonByteLength, normalizeGenUiAttachment } from "@/entrypoints/shared/genui/profile";
@@ -35,6 +36,21 @@ export function readableSpecSummary(spec: ExplanationSpec, includeChartData = tr
         const labels = element.props.columns.map((column) => column.label);
         add(labels.join("｜"));
         element.props.rows.forEach((row) => add(element.props.columns.map((column) => row.cells[column.id]).join("｜")));
+        break;
+      }
+      case "FlowDiagram": {
+        const labels = new Map(element.props.nodes.map(node => [node.id, node.label]));
+        for (const route of element.props.routes) {
+          add(route.label);
+          route.links.forEach(link => add([labels.get(link.from), link.label, labels.get(link.to)].join(" → ")));
+          if (route.note) add(route.note);
+        }
+        break;
+      }
+      case "VariablePlot": {
+        const { label, initial, unit, outputs } = element.props;
+        add([label, initial, unit].join(" "));
+        outputs.forEach(output => add([output.label, formatNumber(plotValue(output, initial)), output.unit].join(" ")));
         break;
       }
       case "Chart": {

@@ -8,18 +8,18 @@ const session: ChatSession = { id: "s", title: "t", createdAt: 1, updatedAt: 2, 
   { id: "a", role: "assistant", content: "Readable source", createdAt: 2, status: "completed" },
 ] };
 describe("GenUI request ownership", () => {
-  test("prepares a new independent turn without mutating source; budgets actual schema prompt", () => {
+  test("targets the original answer without mutating it; budgets actual schema prompt", () => {
     const prepared = prepareGenUiRequest(session, "a");
     expect(session.messages).toHaveLength(2);
-    expect(prepared.assistant.id).not.toBe("a");
-    expect(prepared.user.genUiRequest?.sourceMessageIds).toEqual(["q", "a"]);
+    expect(prepared.meta.assistantMessageId).toBe("a");
+    expect(prepared.meta.sourceMessageIds).toEqual(["q", "a"]);
     expect(prepared.meta.contextFingerprint).toMatch(/^ctx-/);
     expect(checkChatRequestBudget(prepared.payload, { systemPrompt: GENUI_SYSTEM_PROMPT, maxChars: 40_000 }).ok).toBe(true);
     expect(() => prepareGenUiRequest({ ...session, messages: [...session.messages.slice(0, 1), { ...session.messages[1], content: "长".repeat(40_000) }] }, "a")).toThrow();
   });
   test("requires exact request, session, assistant, source metadata, completed state", () => {
     const prepared = prepareGenUiRequest(session, "a");
-    const owner = { requestId: prepared.requestId, sessionId: session.id, assistantMessageId: prepared.assistant.id };
+    const owner = { requestId: prepared.requestId, sessionId: session.id, assistantMessageId: prepared.meta.assistantMessageId };
     const update = { ...owner, done: true, genUi: { id: "artifact", protocolVersion: 1, catalogVersion: "explanation-v1", revision: 1,
       sourceMessageIds: prepared.meta.sourceMessageIds, contextFingerprint: prepared.meta.contextFingerprint,
       spec: { root: "text", elements: { text: { type: "Text", props: { text: "safe" }, children: [] } } } } };

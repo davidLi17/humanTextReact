@@ -14,7 +14,7 @@ export interface GenUiAttachment {
   sourceMessageIds: string[];
   contextFingerprint: string;
   fallbackText?: string;
-  viewState?: Record<string, { selectedNodeId?: string; activeTabId?: string; step?: number }>;
+  viewState?: Record<string, { selectedNodeId?: string; activeTabId?: string; step?: number; route?: number; value?: number }>;
 }
 export interface GeneratedUiEnvelope { version: 1; fallbackText: string; spec: ExplanationSpec }
 export interface GenUiRequestMeta { sourceMessageIds: string[]; contextFingerprint: string; assistantMessageId: string }

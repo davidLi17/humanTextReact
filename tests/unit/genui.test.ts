@@ -205,3 +205,18 @@ describe('attachment storage and text compatibility', () => {
     expect((clean as any).genUiPending).toBeUndefined();
   });
 });
+
+test("只允许已有节点之间的路径与有界的本地计算", () => {
+  const check = (type: string, props: unknown) => validateExplanationSpec({ root: "x", elements: { x: { type, props, children: [] } } });
+  const plot = { label: "人数", min: 1, max: 8, step: 1, unit: "人", initial: 2,
+    outputs: [{ label: "单价", unit: "元", operation: "divide", factor: 32 }] };
+  expect(check("VariablePlot", plot)).toBeDefined();
+  for (const patch of [{ min: 0 }, { step: 0 }, { initial: 3.1 }, { max: 100000 }, { expression: "x" },
+    { outputs: [{ ...plot.outputs[0], operation: "eval" }] }]) {
+    expect(() => check("VariablePlot", { ...plot, ...patch })).toThrow();
+  }
+  expect(() => check("FlowDiagram", {
+    nodes: [{ id: "a", label: "甲" }, { id: "b", label: "乙" }],
+    routes: [{ label: "路径", links: [{ from: "a", to: "missing", label: "请求" }] }],
+  })).toThrow();
+});

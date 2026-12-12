@@ -1,9 +1,34 @@
 .genui-message-card {
-  border: 1px solid var(--color-border); border-radius: 12px; padding: 14px; overflow: hidden;
-  color: var(--color-text-primary); background: var(--color-bg-card); font-size: 13px; line-height: 1.65;
-  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: space-between; }
-  header strong { display: block; font-size: 14px; letter-spacing: .01em; }
-  .genui-streaming { border-radius: 999px; padding: 2px 8px; color: var(--color-action); background: var(--color-primary-light); font-size: 11px; white-space: nowrap; }
+  margin: 10px 0 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: calc(13px * var(--ht-font-scale, 1));
+  line-height: 1.55;
+  .genui-canvas {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    box-sizing: border-box;
+    padding: 14px 14px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    color: inherit;
+    background: var(--color-bg-card);
+    &:modal {
+      position: fixed;
+      inset: 0;
+      margin: auto;
+      width: min(94vw, 780px);
+      max-height: 92vh;
+      overflow: auto;
+      overscroll-behavior: contain;
+      box-shadow: var(--shadow-overlay);
+      font-size: 1.17em;
+    }
+    &::backdrop { background: rgba(12,12,16,.54); }
+  }
   h3, h4 { margin: 8px 0; font-size: 1.06em; }
   p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   button { font: inherit; color: inherit; background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: 8px; padding: 4px 8px; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; }
@@ -11,14 +36,10 @@
   button[aria-pressed="true"], button[aria-selected="true"] { color: var(--color-action); background: var(--color-primary-light); border-color: var(--color-primary); }
   input:focus { outline: none; border-color: var(--color-border-strong); }
   button:disabled { opacity: .45; cursor: default; }
-  .genui-toolbar, .genui-controls, [role="tablist"] { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
-  .genui-toolbar { margin: 10px 0 8px; gap: 5px; }
-  .genui-toolbar button { font-size: 12px; }
+  .genui-controls, [role="tablist"] { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
   .genui-step-progress { display: flex; align-items: center; gap: 5px; margin: 8px 0 3px; overflow-x: auto; padding-bottom: 2px; }
   .genui-step-progress button { width: 25px; height: 25px; flex: 0 0 auto; border-radius: 999px; padding: 0; }
   .genui-step-progress button[aria-current="step"] { color: #FFFFFF; background: var(--color-primary); border-color: var(--color-primary); }
-  .genui-source, .genui-disclaimer { font-size: 11px; color: var(--color-text-secondary); opacity: .86; }
-  header .genui-source { margin: 1px 0 0; }
   .genui-node-list { max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 4px; button { text-align: start; overflow-wrap: anywhere; } }
   .genui-node-detail { margin-top: 10px; padding: 8px; background: var(--color-bg-secondary); border-radius: 8px; button { margin: 2px; } }
   .genui-text { white-space: pre-wrap; }
@@ -30,5 +51,185 @@
   .genui-chart { margin: 12px 0 4px; min-width: 0; }
   .genui-chart h4 { margin-bottom: 2px; }
   .genui-chart-canvas { width: 100%; height: 260px; min-width: 0; }
-  @media (max-width: 360px) { padding: 10px; .genui-chart-canvas { height: 220px; } .genui-toolbar button { padding-inline: 6px; } }
+
+  .diagram-actions, .diagram-more, .diagram-exit {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .diagram-exit { margin: 0 0 10px auto; font-size: .85em; }
+  .diagram-actions {
+    position: relative;
+    justify-content: flex-end;
+    margin-top: 6px;
+    color: var(--color-text-secondary);
+    font-size: .9em;
+    button, summary {
+      border: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 6px;
+      background: transparent;
+      padding: 4px 6px;
+      cursor: pointer;
+      &:hover { color: var(--color-text-primary); background: var(--color-bg-hover); }
+    }
+    details[open] { width: 100%; }
+    small { margin-right: auto; font-size: 1em; }
+  }
+  .diagram-more { border-top: 1px solid var(--color-border); padding-block: 5px; }
+  .diagram-choices {
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--color-bg-hover);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    button {
+      flex: 1 1 auto;
+      border: 0;
+      background: transparent;
+      color: var(--color-text-secondary);
+      &[aria-pressed=true] {
+        color: var(--color-action);
+        background: var(--color-bg-card);
+        font-weight: 600;
+        box-shadow: 0 1px 4px rgba(0,0,0,.12);
+      }
+    }
+  }
+  .diagram-lanes {
+    margin-top: 14px;
+    padding-block: 4px;
+    background-image: radial-gradient(var(--color-border) .7px, transparent .8px);
+    background-size: 12px 12px;
+  }
+  .diagram-nodes {
+    display: flex;
+    text-align: center;
+    font-size: .94em;
+    font-weight: 600;
+    gap: 0;
+    > div {
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 0 2px;
+      color: var(--color-text-secondary);
+      > span {
+        display: grid;
+        place-items: center;
+        margin: 0 auto 4px;
+        width: 34px;
+        height: 34px;
+        background: var(--color-bg-hover);
+        border-radius: 11px;
+      }
+      &[data-active=true] {
+        color: var(--color-text-primary);
+        > span { color: var(--color-action); background: var(--color-primary-light); }
+      }
+    }
+  }
+  .diagram-links {
+    position: relative;
+    margin: 6px 0;
+    > i { position: absolute; inset-block: 0; border-left: 1px dashed var(--color-border-strong); }
+  }
+  .diagram-link {
+    position: relative;
+    padding: 4px 0 12px;
+    color: var(--color-action);
+    font-size: .93em;
+    > span {
+      display: block;
+      width: 50%;
+      text-align: center;
+      line-height: 1.4;
+    }
+    .diagram-arrow {
+      position: absolute;
+      bottom: 7px;
+      height: 2px;
+      background: currentColor;
+      &::before, &::after { content: ""; position: absolute; top: 50%; }
+      &::before { left: -3px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; transform: translateY(-50%); }
+      &::after { right: -1px; border: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0; transform: translateY(-50%); }
+    }
+    &[data-direction=left] {
+      color: var(--color-success);
+      .diagram-arrow { transform: rotate(180deg); }
+    }
+  }
+  p.diagram-note {
+    margin: 6px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--color-bg-secondary);
+  }
+  .diagram-plot {
+    display: grid;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .diagram-reading, .diagram-axis {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .diagram-reading {
+    font-weight: 500;
+    strong { color: var(--color-action); font-size: 1.8em; line-height: 1.2; }
+    small { font-size: .6em; }
+    b { font-size: 1.1em; }
+  }
+  .diagram-axis { font-size: .86em; color: var(--color-text-secondary); }
+  .diagram-track {
+    height: 16px;
+    margin: 10px 0 4px;
+    position: relative;
+    overflow: hidden;
+    border-radius: 5px;
+    background: var(--color-bg-hover);
+    > div {
+      position: absolute;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(100deg, var(--color-primary), #e48b62);
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--color-bg-card) calc(10% - 1px) 10%);
+    }
+  }
+  .diagram-formula { margin-top: 4px; text-align: center; color: var(--color-text-secondary); }
+  .diagram-measure:nth-child(even) .diagram-track > div { background: var(--color-success); }
+  .diagram-slider {
+    display: block;
+    border-top: 1px solid var(--color-border);
+    padding-top: 10px;
+    input[type=range] {
+      margin: 3px 0;
+      padding: 0;
+      border: 0;
+      height: 24px;
+      accent-color: var(--color-action);
+      cursor: pointer;
+      &:focus-visible { outline: 2px solid var(--color-focus); }
+    }
+  }
+  @media (max-width: 360px) {
+    .genui-canvas { padding: 10px 9px 4px; }
+    .genui-chart-canvas { height: 220px; }
+  }
+}
+
+.bubble-footer .action-link-btn.draw-answer {
+  color: var(--color-action);
+  font-weight: 600;
 }

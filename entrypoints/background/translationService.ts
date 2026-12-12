@@ -44,6 +44,7 @@ import { checkChatRequestBudget } from "@/entrypoints/shared/pageContext";
 
 import { GENUI_SYSTEM_PROMPT } from "@/entrypoints/shared/genui/prompt";
 import type { GenUiAttachment } from "@/entrypoints/shared/genui/types";
+import { TOOL_UNSUPPORTED } from "@/entrypoints/shared/genui/tool";
 import { AUTO_GENUI_TOO_LARGE_TEXT, GenUiOutputBuffer, GENUI_FAILURE_TEXT, validateGenUiRequest, describeGenUiValidationError, readableSpecSummary, type GenUiRequest } from "./genUiOutput";
 import {
   AUTO_GENUI_CAPABILITY_PROMPT,
@@ -151,7 +152,7 @@ interface ToolCallState {
 }
 
 const GENUI_WARNING_TEXT = "交互讲解未通过校验，已保留文字回答。";
-const GENUI_TOOL_UNAVAILABLE_WARNING = "当前模型未提供交互讲解，已保留文字回答。";
+
 
 function readToolFallbackText(argumentsText: string): string | undefined {
   try {
@@ -466,7 +467,6 @@ export class TranslationService {
     let autoToolTooLarge = false;
     let autoToolBytes = 0;
     let autoToolParsed = false;
-    let toolsRejectedByProvider = false;
     const autoPreviewId = `${requestId}:genui-preview`;
     let lastPreviewSignature: string | undefined;
     let latestGenUiPreview: GenUiAttachment | undefined;
@@ -655,7 +655,6 @@ export class TranslationService {
       }
       timeoutGuard.startFetchHeadersTimeout();
       let response: Response;
-      let responseErrorBody: string | undefined;
       try {
         response = await timeoutGuard.run(
           fetch(config.baseUrl || DEFAULT_SETTINGS.baseUrl, {
@@ -669,27 +668,6 @@ export class TranslationService {
             signal: controller.signal,
           })
         );
-        if (autoGenUi && !response.ok) {
-          const body = await timeoutGuard.runStage(response.text(), "error-body");
-          if (isToolParameterRejected(response.status, body)) {
-            toolsRejectedByProvider = true;
-            const { tools: _tools, tool_choice: _toolChoice, ...textRequestBody } = requestBody;
-            textRequestBody.messages = messagesPayload;
-            response = await timeoutGuard.run(
-              fetch(config.baseUrl || DEFAULT_SETTINGS.baseUrl, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${apiKey}`,
-                },
-                body: JSON.stringify(textRequestBody),
-                signal: controller.signal,
-              })
-            );
-          } else {
-            responseErrorBody = body;
-          }
-        }
       } finally {
         timeoutGuard.markFetchHeadersReceived();
       }
@@ -701,7 +679,7 @@ export class TranslationService {
         }
         // 走到这里时响应体尚未被流式读取消费，可安全读取；
         // 用服务商返回的具体原因（如"余额不足""模型无权限"）构造带错误码的错误
-        const errorBodyText = responseErrorBody ?? await timeoutGuard
+        const errorBodyText = await timeoutGuard
           .runStage(response.text(), "error-body")
           .catch((error) => {
             if (isRequestTimeoutError(error) || error?.name === "AbortError") {
@@ -710,6 +688,8 @@ export class TranslationService {
             return "";
           });
         timeoutGuard.completeStream();
+        // Never issue a second model request silently. A user retry can omit tools.
+        if (autoGenUi && isToolParameterRejected(response.status, errorBodyText)) throw new Error(TOOL_UNSUPPORTED);
         throw createApiError(response.status, errorBodyText, "API 请求失败");
       }
       if (!response.body) {
@@ -907,7 +887,6 @@ export class TranslationService {
         if (!result.trim()) {
           throw new Error(autoToolTooLarge ? AUTO_GENUI_TOO_LARGE_TEXT : genUiValidationFailure ? `交互讲解未能渲染：${genUiValidationFailure}，请重试。` : "模型未返回可显示内容，请检查模型或接口兼容性");
         }
-        if (!genUiWarning && toolsRejectedByProvider) genUiWarning = GENUI_TOOL_UNAVAILABLE_WARNING;
       }
       // Return writing drafts only to their caller: no broadcast or history.
       if (params.progressDraftPreview) return result;

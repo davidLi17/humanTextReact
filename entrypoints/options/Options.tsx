@@ -1247,7 +1247,7 @@ function Options() {
                   <label htmlFor="genUiEnabled" className="switch-label"></label>
                 </div>
                 <div className="setting-hint">
-                  AI 会根据问题选择合适的交互方式。
+                  过程、关系或数值变化适合用图解释时，随回答一起展示。关闭后仍可点「画给我看」补图。
                 </div>
               </div>
 

@@ -1,3 +1,4 @@
+import { plotValue } from "./plot";
 import { componentSchemas, idSchema, presentationIdSchema } from './catalog';
 import type { ExplanationElement, ExplanationSpec, GenUiAttachment, GenUiRequestIntent } from './types';
 
@@ -225,6 +226,28 @@ export function validateExplanationSpec(value: unknown): ExplanationSpec {
         if (Object.keys(row.cells).length !== keys.length || keys.some(key => !Object.hasOwn(row.cells, key))) fail();
       }
     }
+    if (type === 'FlowDiagram') {
+      const { nodes, routes } = props as typeof componentSchemas.FlowDiagram._output;
+      const ids = nodes.map(node => node.id);
+      unique(ids);
+      unique(routes.map(route => route.label));
+      for (const route of routes) for (const link of route.links) {
+        if (link.from === link.to || !ids.includes(link.from) || !ids.includes(link.to)) fail('路径节点无效');
+      }
+    }
+    if (type === 'VariablePlot') {
+      const plot = props as typeof componentSchemas.VariablePlot._output;
+      const { min, max, step, initial, outputs } = plot;
+      if (max <= min || step > max - min || (max - min) / step > 10000 ||
+          !validPlotValue(plot, initial) || !validPlotValue(plot, max)) fail('变量范围或步长无效');
+      for (const output of outputs) {
+        const { operation, factor } = output;
+        const a = plotValue(output, min), b = plotValue(output, max);
+        if (a === b || !Number.isFinite(Math.abs(a) + Math.abs(b))) fail('数值范围无效');
+        if (operation === 'divide' && min <= 0 && max >= 0) fail('除数不能为零');
+        if (['multiply', 'divide'].includes(operation) && !factor) fail('系数不能为零');
+      }
+    }
     if (type === 'Chart') {
       const chart = props as typeof componentSchemas.Chart._output;
       if (chart.type === 'pie' && chart.series.length !== 1) fail('饼图必须只有一组数值');
@@ -242,6 +265,12 @@ export function validateExplanationSpec(value: unknown): ExplanationSpec {
   walk(root, 1);
   if (visited.size !== entries.length) fail('包含未连接到根节点的交互元素');
   return { root, elements };
+}
+
+function validPlotValue(plot: typeof componentSchemas.VariablePlot._output, value: unknown): value is number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < plot.min || value > plot.max) return false;
+  const index = (value - plot.min) / plot.step;
+  return Math.abs(index - Math.round(index)) < 1e-7;
 }
 
 export function normalizeGenUiAttachment(value: unknown): GenUiAttachment | undefined {
@@ -262,7 +291,7 @@ export function normalizeGenUiAttachment(value: unknown): GenUiAttachment | unde
       const state = object(raw.viewState, Object.keys(spec.elements));
       result.viewState = {};
       for (const [key, input] of Object.entries(state)) {
-        const entry = object(input, ['selectedNodeId', 'activeTabId', 'step']);
+        const entry = object(input, ['selectedNodeId', 'activeTabId', 'step', 'route', 'value']);
         const element = spec.elements[key];
         const clean: NonNullable<GenUiAttachment['viewState']>[string] = {};
         if (entry.selectedNodeId !== undefined) {
@@ -276,6 +305,14 @@ export function normalizeGenUiAttachment(value: unknown): GenUiAttachment | unde
         if (entry.step !== undefined) {
           if (element.type !== 'StepViewer' || !Number.isInteger(entry.step) || entry.step < 0 || entry.step >= element.props.steps.length) fail();
           clean.step = entry.step;
+        }
+        if (entry.route !== undefined) {
+          if (element.type !== 'FlowDiagram' || !Number.isInteger(entry.route) || !element.props.routes[entry.route]) fail();
+          clean.route = entry.route;
+        }
+        if (entry.value !== undefined) {
+          if (element.type !== 'VariablePlot' || !validPlotValue(element.props, entry.value)) fail();
+          clean.value = entry.value;
         }
         result.viewState[key] = clean;
       }

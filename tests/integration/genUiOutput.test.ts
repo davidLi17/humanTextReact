@@ -92,19 +92,16 @@ test('stream preview aligns chart categories with complete series values',()=>{
   });
 });
 
-test('automatic GenUI retries a tool-rejecting provider once and returns text',async()=>{
-  const bodies:any[]=[];
-  globalThis.fetch=(async (_url: unknown,options?: RequestInit)=>{
-    bodies.push(JSON.parse(String(options?.body)));
-    return bodies.length===1
-      ? new Response('tools are unsupported',{status:400})
-      : new Response(frame('纯文字','stop'));
+test('automatic GenUI leaves text retry to the user when a provider rejects tools', async () => {
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    return new Response('tools are unsupported', { status: 400 });
   }) as unknown as typeof fetch;
-  expect(await TranslationService.translateText(autoParams,context())).toBe('纯文字');
-  expect(bodies).toHaveLength(2);expect(bodies[0].tools).toBeDefined();expect(bodies[1].tools).toBeUndefined();
-  expect(bodies[1].messages).not.toContainEqual({role:'system',content:AUTO_GENUI_CAPABILITY_PROMPT});
-  expect(updates[0]).toMatchObject({content:'纯文字',assistantMessageId:meta.assistantMessageId,genUiPending:false});
-  expect(updates.at(-1)).toMatchObject({content:'纯文字',done:true,genUiPending:false,genUiWarning:'当前模型未提供交互讲解，已保留文字回答。'});
+  await expect(TranslationService.translateText(autoParams, context())).rejects.toThrow("点重试");
+  expect(calls).toBe(1);
+  expect(updates.at(-1)).toMatchObject({ done: true, assistantMessageId: meta.assistantMessageId });
+  expect(updates.at(-1).error).toContain("文字回答");
 });
 
 test('automatic GenUI keeps a readable tool fallback when its card is invalid',async()=>{
