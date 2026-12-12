@@ -792,9 +792,6 @@ function Options() {
               <h1 className="header-title">人话翻译器</h1>
               <span className="header-version">v{manifestVersion}</span>
             </div>
-            <p className="header-subtitle">
-              借助 AI 的力量，将专业术语与行业黑话翻译成通俗易懂的「人话」
-            </p>
           </div>
         </div>
 
@@ -1345,7 +1342,7 @@ function Options() {
         {showAppearanceSection && (
           <section className="settings-section" data-category="appearance">
             <div className="section-header">
-              <h2>外观与显示</h2>
+              {activeTab === "all" && <h2>外观与显示</h2>}
               <p className="section-desc">
                 调整界面明暗色彩风格、全局字体显示比例与开发者调试日志
               </p>
@@ -1434,7 +1431,7 @@ function Options() {
           </section>
         )}
 
-        {(activeTab === "all" || activeTab === "memory") && <MemorySettings />}
+        {(activeTab === "all" || activeTab === "memory") && <MemorySettings showTitle={activeTab === "all"} />}
 
         {/* 备份与诊断卡片 */}
         {showDiagnosticsSection && (
@@ -1597,9 +1594,6 @@ function Options() {
 
       {/* 底部操作条 */}
       <footer className="options-footer">
-        <div style={{ color: "var(--ht-muted)", fontSize: "calc(13px * var(--ht-font-scale, 1))" }}>
-          人话翻译器 · 通俗易懂读懂大千世界
-        </div>
         <div className="button-group">
           <button className="reset-btn" onClick={handleReset}>
             恢复默认配置

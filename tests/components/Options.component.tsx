@@ -394,7 +394,11 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
     fireEvent.click(appearanceTab);
 
     expect(screen.queryByRole("heading", { name: "API 设置" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "外观与显示" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "外观与显示" })).toBeNull();
+    expect(document.querySelector(".category-title")?.textContent).toBe("外观显示");
+    fireEvent.click(screen.getByRole("button", { name: "讲解记忆" }));
+    expect(document.querySelector(".section-header h2")).toBeNull();
+    expect(screen.getByText(/备份不包含讲解记忆/)).toBeTruthy();
 
     // 切回 '全部展开' tab
     const allTab = screen.getByRole("button", { name: /全部展开/ });

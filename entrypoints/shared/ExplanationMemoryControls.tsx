@@ -141,12 +141,12 @@ export function MemoryControls({ turn, retry }: { turn: MemoryTurn; retry: () =>
   </>;
 }
 
-export function MemorySettings() {
+export function MemorySettings({ showTitle = true }: { showTitle?: boolean }) {
   const { state, failure, update } = useRecords();
   const [editing, setEditing] = useState<Editable>();
   const [undo, setUndo] = useState<Change>();
   return <section className="settings-section" data-category="memory">
-    <div className="section-header"><h2>讲解记忆</h2><p className="section-desc">{notice} 备份不包含讲解记忆。</p></div>
+    <div className="section-header">{showTitle && <h2>讲解记忆</h2>}<p className="section-desc">{notice} 备份不包含讲解记忆。</p></div>
     <MemoryArea>
       {failure}
       {state && <>
