@@ -27,8 +27,10 @@ import { ContextMenuManager } from "./contextMenuManager";
 import { MessageHandler } from "./messageHandler";
 import { RequestManager } from "./requestManager";
 import { ShortcutManager } from "./shortcutManager";
+import { registerBridge } from "pilot-bridge";
 
 export default defineBackground(() => {
+  registerBridge();
   // Persist first use even when the guide is no longer mounted in any view.
   watchOnboardingCompletion(() => {});
   void migrateLegacyImages().catch(error => backgroundLogger.error("迁移旧截图失败，原会话仍保留", error));

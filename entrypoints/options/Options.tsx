@@ -7,6 +7,7 @@ import {
   ThemeMode,
 } from "@/entrypoints/shared/constants";
 import { initializeLogger, optionsLogger } from "@/entrypoints/shared/logger";
+import { PilotSettings } from "./PilotSettings";
 import {
   DIAGNOSTIC_STATE_KEY,
   isDiagnosticSessionActive,
@@ -1148,6 +1149,8 @@ function Options() {
         {/* 交互偏好卡片 */}
         {showInteractionSection && (
           <>
+            {import.meta.env.PILOT_PERSONAL && <PilotSettings />}
+
             <section className="settings-section" data-category="interaction">
               <div className="section-header">
                 <h2>交互偏好设置</h2>
