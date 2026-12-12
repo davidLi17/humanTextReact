@@ -38,7 +38,7 @@ function useRecords() {
   async function refresh() {
     try {
       const result = await command("list");
-      setState(result);
+      setState({ records: result.records ?? [], paused: result.paused === true });
       setFailed(false);
     } catch { setFailed(true); }
   }
