@@ -113,7 +113,7 @@ export function installWebWordMarks(onLocationChange: (refresh: () => void) => v
     void browser.runtime.sendMessage({ action: WEB_WORD_OPEN, markId: hits[0].mark.id }).catch(() => {});
   };
   const style = document.createElement("style");
-  style.textContent = `::highlight(${HIGHLIGHT}) { text-decoration: underline 2px #7654cb; text-underline-offset: 0.16em; }`;
+  style.textContent = `::highlight(${HIGHLIGHT}) { text-decoration: underline 2px #B45435; text-underline-offset: 0.16em; }`;
   (document.head || document.documentElement).appendChild(style);
   browser.storage.onChanged.addListener(changed);
   document.addEventListener("click", click);

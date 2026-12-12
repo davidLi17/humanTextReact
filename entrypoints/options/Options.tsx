@@ -916,7 +916,7 @@ function Options() {
                       <PreviewClose
                         theme="outline"
                         size="18"
-                        fill="#06A17E"
+                        fill="currentColor"
                         strokeLinejoin="bevel"
                         strokeLinecap="square"
                       />
@@ -924,7 +924,7 @@ function Options() {
                       <PreviewCloseOne
                         theme="outline"
                         size="18"
-                        fill="#06A17E"
+                        fill="currentColor"
                         strokeLinejoin="bevel"
                         strokeLinecap="square"
                       />
@@ -1529,7 +1529,7 @@ function Options() {
 
       {/* 底部操作条 */}
       <footer className="options-footer">
-        <div style={{ color: "#6b7280", fontSize: "calc(13px * var(--ht-font-scale, 1))" }}>
+        <div style={{ color: "var(--ht-muted)", fontSize: "calc(13px * var(--ht-font-scale, 1))" }}>
           人话翻译器 · 通俗易懂读懂大千世界
         </div>
         <div className="button-group">
