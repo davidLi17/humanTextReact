@@ -1,4 +1,5 @@
 import { canUseDeepSeekWeb } from "../shared/deepSeekWeb";
+import { PilotToggle, PilotTrace, usePilot, pilotEnabled } from "pilot-panel";
 import { ReuseWebWord, SavedWebWordCard } from "./components/WebWordCards";
 import { wordAnchorFromSelection } from "../shared/webWordMarks";
 import { ProgressDraft } from "./components/ProgressDraft";
@@ -300,6 +301,7 @@ export default function SidePanelApp() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>("");
   const [inputText, setInputText] = useState<string>("");
+  const [prefilled, setPrefilled] = useState(false);
   const [images, setImages] = useState<ChatMessage["images"]>([]);
   const [pendingSelectionContext, setPendingSelectionContext] =
     useState<SelectionContext>();
@@ -502,6 +504,7 @@ export default function SidePanelApp() {
     if (saveCurrent && activeSessionId) {
       saveComposerDraft(composerDraftsRef.current, activeSessionId, {
         inputText,
+        prefilled,
         images,
         selectionContext: pendingSelectionContext,
       });
@@ -513,6 +516,7 @@ export default function SidePanelApp() {
     activeSessionIdRef.current = nextSessionId;
     setActiveSessionId(nextSessionId);
     setInputText(nextDraft.inputText);
+    setPrefilled(!!nextDraft.prefilled);
     setImages(nextDraft.images);
     setPendingSelectionContext(nextDraft.selectionContext);
     setActiveQuotedText(null);
@@ -538,6 +542,7 @@ export default function SidePanelApp() {
     }
     setActiveView("chat");
     setInputText(envelope.text);
+    setPrefilled(true);
     setImages([]);
     setPendingSelectionContext(
       normalizeSelectionContext(envelope.selectionContext)
@@ -571,6 +576,18 @@ export default function SidePanelApp() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 2500);
   };
+
+  const pilot = usePilot(
+    () => setPromptQueue(queue => queue.map(item =>
+      item.pilotEnabled ? { ...item, pilotEnabled: false } : item
+    )),
+    () => void handleStopGenerating(),
+    showToast
+  );
+
+  const composerPilotSnapshot = (providedText?: string) =>
+    pilotEnabled && providedText === undefined && !prefilled && !pendingSelectionContext &&
+    !activeQuotedText && !pageContextEnabled && pilot.isEnabled();
 
   const handleProgressWriteResult = (
     result: WebReadingProgressWriteResult,
@@ -648,7 +665,7 @@ export default function SidePanelApp() {
     activeRequestOwnerRef.current = owner;
   };
 
-  const clearActiveRequest = (requestId: string): boolean => {
+  const clearActiveRequest = (requestId: string, stopped = false): boolean => {
     const transition = invalidateActiveSidepanelRequest(
       {
         activeRequestId: activeRequestIdRef.current,
@@ -657,6 +674,7 @@ export default function SidePanelApp() {
       requestId
     );
     if (!transition.invalidated) return false;
+    if (pilotEnabled) pilot.finish(requestId, stopped);
     activeRequestIdRef.current = transition.activeRequestId;
     activeRequestOwnerRef.current = transition.owner;
     if (genUiRequestRef.current?.requestId === requestId) genUiRequestRef.current = undefined;
@@ -889,6 +907,7 @@ export default function SidePanelApp() {
           composerDraftsRef.current = new Map(Array.isArray(storedDrafts) ? storedDrafts : []);
           const draft = restoreComposerDraft(composerDraftsRef.current, nextActiveSessionId);
           setInputText(draft.inputText);
+          setPrefilled(!!draft.prefilled);
           setImages(draft.images || []);
           setPendingSelectionContext(draft.selectionContext);
           await browser.storage.session.set({ [tabStateKey(boundTabId, "active")]: nextActiveSessionId });
@@ -929,11 +948,11 @@ export default function SidePanelApp() {
   // Persist composer state while alive, not in unload (which Chrome may skip).
   useEffect(() => {
     if (boundTabId === undefined || !webReadingProgressHydrated || !activeSessionId) return;
-    saveComposerDraft(composerDraftsRef.current, activeSessionId, { inputText, images, selectionContext: pendingSelectionContext });
+    saveComposerDraft(composerDraftsRef.current, activeSessionId, { inputText, prefilled, images, selectionContext: pendingSelectionContext });
     void browser.storage.session.set({
       [tabStateKey(boundTabId, "drafts")]: [...composerDraftsRef.current],
     }).catch(() => showToast("草稿保存失败，关闭侧栏后可能无法恢复"));
-  }, [boundTabId, webReadingProgressHydrated, activeSessionId, inputText, images, pendingSelectionContext]);
+  }, [boundTabId, webReadingProgressHydrated, activeSessionId, inputText, prefilled, images, pendingSelectionContext]);
 
   // 持久化保存会话
   const saveSessionsToStorage = async (updatedSessions: ChatSession[]) => {
@@ -2130,7 +2149,7 @@ export default function SidePanelApp() {
           nextPrompt.text,
           nextPrompt.images,
           nextPrompt.selectionContext,
-          { webCheck: nextPrompt.webCheck }
+          { webCheck: nextPrompt.webCheck, pilotEnabled: nextPrompt.pilotEnabled }
         );
         if (accepted) {
           setPromptQueue((prev) =>
@@ -2220,6 +2239,7 @@ export default function SidePanelApp() {
       elementSnapshots?: ElementSnapshot[];
       allowDuringManualDispatch?: boolean;
       webCheck?: boolean;
+      pilotEnabled?: boolean;
       refinementMeta?: ChatMessage["refinementMeta"];
       groundedGoalMeta?: ChatMessage["groundedGoalMeta"];
       conversationRecapMeta?: ChatMessage["conversationRecapMeta"];
@@ -2277,11 +2297,14 @@ export default function SidePanelApp() {
     const userMessageId = createRequestId();
     const assistantMessageId = createRequestId();
     const currentRequestId = createRequestId();
-    registerActiveRequest({
+    const owner = {
       requestId: currentRequestId,
       sessionId: currentSession.id,
       assistantMessageId,
-    });
+    };
+    registerActiveRequest(owner);
+    const usePilotForRequest = pilotEnabled && options.pilotEnabled && pilot.isEnabled();
+    if (usePilotForRequest) pilot.watch(owner);
 
     const userMessage: ChatMessage = {
       elementSnapshots: options.elementSnapshots?.map(({image, ...snapshot}) => snapshot),
@@ -2339,6 +2362,7 @@ export default function SidePanelApp() {
         targetKind: "sidepanel",
         source: "sidepanel",
         sessionId: currentSession.id,
+        ...(usePilotForRequest ? { pilotEnabled: true } : {}),
         ...(options.webCheck ? { webCheck: true, text, prismMode: false } : {
           messages: prepared.payload,
           thinkingEnabled,
@@ -2432,6 +2456,7 @@ export default function SidePanelApp() {
     const text = (textToSend ?? inputText).trim();
     if (!text || isExtractingPage || !activeSession) return;
     const useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true && !pageContextEnabled;
+    const useBrowser = composerPilotSnapshot(textToSend);
     if (useWeb && images?.length) { showToast("联网查证仅支持文字，请移除图片或关闭联网查证"); return; }
 
     // 忙碌态允许排队：当正在流式输出时，将问题存入 promptQueue（先进先出队列）
@@ -2453,12 +2478,14 @@ export default function SidePanelApp() {
         images: images && images.length > 0 ? images : undefined,
         selectionContext: useWeb ? undefined : pendingSelectionContext,
         webCheck: useWeb || undefined,
+        pilotEnabled: useBrowser,
         createdAt: Date.now(),
       };
       setPromptQueue((prev) => [...prev, queuedItem]);
       queueBlockedSessionIdRef.current = null;
       setQueueBlocked(false);
       setInputText("");
+      setPrefilled(false);
       setActiveQuotedText(null);
       setImages([]);
       setPendingSelectionContext(undefined);
@@ -2471,9 +2498,12 @@ export default function SidePanelApp() {
     // 空闲态直接执行发送
     const imagesToSend = images;
     const contextToSend = pendingSelectionContext;
-    const accepted = executeSendMessage(text, imagesToSend, contextToSend, { webCheck: useWeb });
+    const accepted = executeSendMessage(text, imagesToSend, contextToSend, {
+      webCheck: useWeb, pilotEnabled: useBrowser,
+    });
     if (!accepted) return;
     setInputText("");
+    setPrefilled(false);
     setActiveQuotedText(null);
     setImages([]);
     setPendingSelectionContext(undefined);
@@ -2495,6 +2525,7 @@ export default function SidePanelApp() {
     let targetContext = pendingSelectionContext;
     let queuedId: string | undefined;
     let useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true && !pageContextEnabled;
+    let useBrowser = composerPilotSnapshot(textToSend);
 
     // 如果输入框没有新文字，但队列中有排队项，直接取队首
     if (!targetText && promptQueue.length > 0) {
@@ -2507,6 +2538,7 @@ export default function SidePanelApp() {
       targetContext = head.selectionContext;
       queuedId = head.id;
       useWeb = head.webCheck === true;
+      useBrowser = head.pilotEnabled === true;
     }
 
     if (!targetText) return;
@@ -2533,7 +2565,7 @@ export default function SidePanelApp() {
       targetText,
       targetImages,
       targetContext,
-      { allowDuringManualDispatch: true, webCheck: useWeb }
+      { allowDuringManualDispatch: true, webCheck: useWeb, pilotEnabled: useBrowser }
     );
     if (!accepted) return;
     queueBlockedSessionIdRef.current = null;
@@ -2542,6 +2574,7 @@ export default function SidePanelApp() {
       setPromptQueue((prev) => prev.filter((item) => item.id !== queuedId));
     } else if (composerSnapshotRef.current === initialComposerSnapshot) {
       setInputText("");
+      setPrefilled(false);
       setActiveQuotedText(null);
       setImages([]);
       setPendingSelectionContext(undefined);
@@ -2586,7 +2619,7 @@ export default function SidePanelApp() {
       target.text,
       target.images,
       target.selectionContext,
-      { allowDuringManualDispatch: true, webCheck: target.webCheck }
+      { allowDuringManualDispatch: true, webCheck: target.webCheck, pilotEnabled: target.pilotEnabled }
     );
     if (accepted) {
       setPromptQueue((prev) => prev.filter((p) => p.id !== id));
@@ -3076,6 +3109,7 @@ export default function SidePanelApp() {
     }
 
     setRegeneratingId(assistantMessageId);
+    if (pilotEnabled) pilot.forget(assistantMessageId);
     setTimeout(() => setRegeneratingId(null), 800);
 
     const currentRequestId = createRequestId();
@@ -3191,7 +3225,7 @@ export default function SidePanelApp() {
     );
 
     // 先同步失效本地归属和 pending；后台清理完成后不再改动任何前台状态。
-    clearActiveRequest(stoppedRequestId);
+    clearActiveRequest(stoppedRequestId, true);
     setIsStreaming(false);
     if (stoppedOwner) {
       const updatedSessions = sessionsRef.current.map((session) => {
@@ -3250,6 +3284,7 @@ export default function SidePanelApp() {
     if (initialDraft !== undefined) {
       saveComposerDraft(composerDraftsRef.current, fresh.id, {
         inputText: initialDraft,
+        prefilled: true,
         images: [],
         selectionContext: undefined,
       });
@@ -3277,7 +3312,7 @@ export default function SidePanelApp() {
     const requestIdToCancel =
       ownedRequest?.sessionId === sessionId ? ownedRequest.requestId : undefined;
     if (requestIdToCancel) {
-      clearActiveRequest(requestIdToCancel);
+      clearActiveRequest(requestIdToCancel, true);
       setIsStreaming(false);
       void browser.runtime
         .sendMessage({
@@ -3540,6 +3575,7 @@ export default function SidePanelApp() {
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setInputText(val);
+    if (!val.trim()) setPrefilled(false);
 
     // 若用户手动删空文本，自动重置引用胶囊状态
     if (!val.trim() && activeQuotedText) {
@@ -4382,6 +4418,14 @@ export default function SidePanelApp() {
                       )
                     ) : (
                       <>
+                        {pilotEnabled && (
+                          <PilotTrace
+                            pilot={pilot}
+                            sessionId={activeSession.id}
+                            assistantMessageId={message.id}
+                            streaming={message.status === "streaming"}
+                          />
+                        )}
                         {webReadingOverviewViewState.staleAssistantIds.has(
                           message.id
                         ) && (
@@ -4812,6 +4856,7 @@ export default function SidePanelApp() {
                       jargonReferences,
                     })) return false;
                     setInputText("");
+                    setPrefilled(false);
                     setActiveQuotedText(null);
                     setImages([]);
                     setPendingSelectionContext(undefined);
@@ -4879,6 +4924,7 @@ export default function SidePanelApp() {
                       <span>联网查证</span>
                     </button>
                   )}
+                  {pilotEnabled && activeSession && <PilotToggle pilot={pilot} />}
                   {inputText.trim() && (
                     <button
                       type="button"

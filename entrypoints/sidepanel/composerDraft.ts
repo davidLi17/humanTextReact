@@ -5,6 +5,7 @@ export interface SidepanelComposerDraft {
   inputText: string;
   images: ChatMessage["images"];
   selectionContext?: SelectionContext;
+  prefilled?: boolean;
 }
 
 export function saveComposerDraft(
@@ -28,5 +29,6 @@ export function restoreComposerDraft(
     inputText: draft?.inputText || "",
     images: draft?.images ? [...draft.images] : [],
     selectionContext: draft?.selectionContext,
+    prefilled: draft?.prefilled,
   };
 }
