@@ -1466,6 +1466,7 @@ test("GenUI normal request keeps text visible, persists local selection, and reg
   await restored.scrollIntoViewIfNeeded();
   await page.screenshot({path:testInfo.outputPath('genui-tree-restored.png'),fullPage:true});
   await restored.getByRole('region',{name:'目录职责对比',exact:true}).screenshot({path:resolve("..", "..", "outputs", "genui-chart-light.png")});
+  await restored.getByLabel('更多图解操作').click();
   await restored.getByRole('button',{name:'文字版本',exact:true}).click();
   await expect(restored).toContainText(GENUI_FALLBACK);
   const assistantId=assistant.id;

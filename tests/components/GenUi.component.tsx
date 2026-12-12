@@ -35,6 +35,7 @@ describe("GenUI local registry", () => {
     expect(screen.getAllByRole("cell")).toHaveLength(1);
     expect(screen.getByText("显示 1 / 2 行")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
+    fireEvent.click(screen.getByLabelText("更多图解操作"));
     fireEvent.click(screen.getByRole("button", { name: "文字版本" }));
     expect(screen.getByText("这是文字回退")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "填入追问" })).toBeNull();

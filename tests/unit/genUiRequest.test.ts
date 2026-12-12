@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { acceptGenUiCompletion, prepareGenUiRequest } from "../../entrypoints/sidepanel/genui/useGenUiRequest";
+import { acceptGenUiCompletion, prepareGenUiRequest, prefersTextOnly } from "../../entrypoints/sidepanel/genui/useGenUiRequest";
 import type { ChatSession } from "../../entrypoints/shared/chatTypes";
 import { GENUI_SYSTEM_PROMPT } from "../../entrypoints/shared/genui/prompt";
 import { checkChatRequestBudget } from "../../entrypoints/shared/pageContext";
@@ -7,6 +7,15 @@ const session: ChatSession = { id: "s", title: "t", createdAt: 1, updatedAt: 2, 
   { id: "q", role: "user", content: "Explain", createdAt: 1, status: "completed" },
   { id: "a", role: "assistant", content: "Readable source", createdAt: 2, status: "completed" },
 ] };
+test("简单查词与纯文字偏好不挂自动工具，关系和变量问题仍可用图", () => {
+  for (const text of ["CDN 的全称是什么？", "幂等是什么意思", "只用文字说一下流程", "不用配图", "plain text only"]) {
+    expect(prefersTextOnly(text)).toBe(true);
+  }
+  for (const text of ["请求经过哪些节点？", "对比这两种路径", "速率变化会影响耗时吗？", "用图解释幂等是什么意思？"]) {
+    expect(prefersTextOnly(text)).toBe(false);
+  }
+});
+
 describe("GenUI request ownership", () => {
   test("targets the original answer without mutating it; budgets actual schema prompt", () => {
     const prepared = prepareGenUiRequest(session, "a");

@@ -44,7 +44,11 @@ function fingerprint(value: string): string {
 }
 
 export function prefersTextOnly(question: string) {
-  return /纯文[字本]|只(?:用|要|需|给|输出)?(?:文[字本]|一句话|答案|结论)|(?:不要|不用|无需|别|禁止)(?:生成|展示|画|配|使用)?(?:图|交互)|(?:plain\s+)?text[- ]only|no (?:charts?|diagrams?|visuals?)\b/i.test(question);
+  if (/纯文[字本]|只(?:用|要|需|给|输出)?(?:文[字本]|一句话|答案|结论)|(?:不要|不用|无需|别|禁止)(?:生成|展示|画|配|使用)?(?:图|交互)|(?:plain\s+)?text[- ]only|no (?:charts?|diagrams?|visuals?)\b/i.test(question)) return true;
+  // Only skip obvious short lookups. Leave open-ended questions to the model.
+  const text = question.trim().replace(/[?？。!！]+$/, "");
+  if (text.length > 36 || /[，,。；;？?]|图解|画出|画个|配图|交互|过程|原理|区别|关系|变化|比较|对比/.test(text)) return false;
+  return /(?:是什么意思|是啥意思|的全称|全称是什么|怎么读|怎么拼|英文怎么说|是哪一年|是谁|的首都是什么)$|^(?:翻译成(?:中文|英文)|what does .+ stand for$)/i.test(text);
 }
 
 export function prepareAutoGenUiRequest(history: ChatMessage[], payload: ChatPayloadMessage[], assistantMessageId: string): GenUiRequestMeta {
