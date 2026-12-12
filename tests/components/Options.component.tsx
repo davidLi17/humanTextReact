@@ -343,6 +343,31 @@ describe("Options 设置页面组件级交互与逻辑增强", () => {
     expect(logo.getAttribute("src")).toBe("/icon/48.png");
   });
 
+  test("设置分类仅保存在本机，重开恢复，无效分类显示全部", async () => {
+    const mock = createBrowserMock();
+    setTestGlobal("browser", mock.browser);
+    setTestGlobal("chrome", mock.browser);
+    const view = render(<Options />);
+    await screen.findByDisplayValue("sk-initial-key");
+    fireEvent.click(screen.getByRole("button", { name: "外观显示" }));
+    expect(mock.localStore.optionsLastCategory).toBe("appearance");
+    expect(mock.syncStore.optionsLastCategory).toBeUndefined();
+    view.unmount();
+    const restored = render(<Options />);
+    await waitFor(() => expect(document.querySelector(".category-title")?.textContent).toBe("外观显示"));
+    expect(screen.queryByText("API 设置")).toBeNull();
+    restored.unmount();
+    mock.localStore.optionsLastCategory = "unknown";
+    render(<Options />);
+    await screen.findByDisplayValue("sk-initial-key");
+    expect(document.querySelector(".nav-tab[aria-current]")?.textContent).toBe("全部展开");
+    const trigger = document.querySelector(".category-mobile button")!;
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "划词与交互" }));
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
   test("支持 Tab 导航切换与全部展开过滤", async () => {
     const { browser } = createBrowserMock();
     setTestGlobal("browser", browser);

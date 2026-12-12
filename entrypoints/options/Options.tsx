@@ -43,6 +43,8 @@ import {
   Clear,
   Copy,
   Download,
+  Down,
+  BookOpen,
   OpenOne,
   Moon,
   PauseOne,
@@ -122,10 +124,12 @@ const TABS: TabItem[] = [
   { id: "all", label: "全部展开", icon: AllApplication },
   { id: "api", label: "API 与模型", icon: Api },
   { id: "interaction", label: "划词与交互", icon: SettingTwo },
-  { id: "memory", label: "讲解记忆", icon: SettingTwo },
+  { id: "memory", label: "讲解记忆", icon: BookOpen },
   { id: "appearance", label: "外观显示", icon: Platte },
   { id: "diagnostics", label: "备份与诊断", icon: Protect },
 ];
+
+const CATEGORY_KEY = "optionsLastCategory";
 
 function Options() {
   const {
@@ -135,6 +139,33 @@ function Options() {
   } = useFontScale();
   const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS, apiKey: "" });
   const [activeTab, setActiveTab] = useState<TabCategory>("all");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const categoryButton = useRef<HTMLButtonElement>(null);
+  const navigation = useRef<HTMLElement>(null);
+  const selectedByUser = useRef(false);
+  const title = TABS.find(tab => tab.id === activeTab)!.label;
+
+  useEffect(() => {
+    let cancelled = false;
+    void browser.storage.local.get(CATEGORY_KEY).then(stored => {
+      const tab = TABS.find(item => item.id === stored[CATEGORY_KEY]);
+      if (tab && !cancelled && !selectedByUser.current) setActiveTab(tab.id);
+    }).catch(() => optionsLogger.warn("无法恢复设置分类"));
+    return () => { cancelled = true; };
+  }, []);
+
+  function selectCategory(id: TabCategory) {
+    selectedByUser.current = true;
+    setActiveTab(id);
+    setMenuOpen(false);
+    if (menuOpen) categoryButton.current?.focus({ preventScroll: true });
+    if (navigation.current && navigation.current.parentElement!.getBoundingClientRect().top < 0) {
+      navigation.current.parentElement!.scrollIntoView({ block: "start" });
+    }
+    void browser.storage.local.set({ [CATEGORY_KEY]: id })
+      .catch(() => optionsLogger.warn("无法保存设置分类"));
+  }
+
   const genUiFeature = useGenUiFeature((message) =>
     optionsLogger.error(message)
   );
@@ -195,6 +226,7 @@ function Options() {
     const checkStandalone = () => {
       try {
         const inIframe = window.self !== window.top;
+        if (window.innerWidth > 768) setMenuOpen(false);
         const isWide = window.innerWidth >= 800;
         setIsStandalone(!inIframe && isWide);
       } catch {
@@ -824,7 +856,24 @@ function Options() {
       </header>
 
       {/* 分类导航栏 */}
-      <nav className="options-nav" aria-label="设置类别导航">
+      <div className="options-layout">
+      <nav ref={navigation} className="options-nav" aria-label="设置类别导航"
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+        }}
+        onKeyDown={event => {
+          if (event.key === "Escape" && menuOpen) {
+            setMenuOpen(false);
+            categoryButton.current?.focus();
+          }
+        }}>
+        <h2 className="category-mobile">
+          <button ref={categoryButton} type="button" aria-expanded={menuOpen}
+            aria-controls="options-categories" onClick={() => setMenuOpen(!menuOpen)}>
+            {title}<Down size="18" />
+          </button>
+        </h2>
+        <div className="category-list" data-open={menuOpen} id="options-categories">
         {TABS.map((tab) => {
           const IconComp = tab.icon;
           const isActive = activeTab === tab.id;
@@ -833,17 +882,20 @@ function Options() {
               key={tab.id}
               type="button"
               className={`nav-tab ${isActive ? "active" : ""}`}
-              onClick={() => setActiveTab(tab.id)}
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => selectCategory(tab.id)}
             >
               <IconComp theme="outline" size="16" />
               <span>{tab.label}</span>
             </button>
           );
         })}
+        </div>
       </nav>
 
       {/* 设置内容卡片 */}
       <main className="options-content">
+        <h2 className="category-title">{title}</h2>
         {/* API 设置卡片 */}
         {showApiSection && (
           <>
@@ -1541,6 +1593,7 @@ function Options() {
           </>
         )}
       </main>
+      </div>
 
       {/* 底部操作条 */}
       <footer className="options-footer">
