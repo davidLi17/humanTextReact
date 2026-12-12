@@ -861,7 +861,7 @@ export async function executeBrowserTool(
     const details = typeof args.details === 'string' ? args.details : undefined;
     ctx.onFinish({ status, summary, details });
     return {
-      output: { ok: true, status, summary },
+      output: { ok: true, status, summary, details },
       summary,
       isTerminal: true,
     };

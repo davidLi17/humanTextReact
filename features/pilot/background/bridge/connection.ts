@@ -22,6 +22,7 @@ export function startConnection(dispatcher: Dispatcher, dial = (url: string) => 
     socket = undefined;
     clearTimeout(timeout);
     previous?.close();
+    if (previous) void dispatcher.release();
     status(enabled ? "未连接" : "已关闭");
     if (enabled && code !== 4409 && attempts < RETRY_MS.length) {
       retry = setTimeout(connect, RETRY_MS[attempts++]);
@@ -77,7 +78,6 @@ export function startConnection(dispatcher: Dispatcher, dial = (url: string) => 
       retry = undefined;
       disconnect();
       void browser.alarms.clear(ALARM);
-      void dispatcher.release();
     } else if (!socket && !retry) {
       attempts = 0;
       connect();

@@ -1,5 +1,5 @@
 import {
-  attachTab, claimTab, getOpenDialog, getTabGeneration, isTabAttached, releaseTab, withTabLock,
+  attachTab, claimTab, detachTab, getOpenDialog, getTabGeneration, isTabAttached, releaseTab, withTabLock,
 } from './debugger';
 import { clearTabRefs, getDocumentKey, isElementRef } from './refs';
 import { captureSnapshot, readReadablePage } from './snapshot';
@@ -21,6 +21,7 @@ actions.delete('update_plan');
 actions.delete('finish_task');
 
 function bind(state: Session, tabId: number, created = false) {
+  state.controller.signal.throwIfAborted();
   claimTab(tabId, state.controller);
   state.tabs.add(tabId);
   if (created) state.created.add(tabId);
@@ -56,24 +57,45 @@ export async function lookPage({ session, tabId, openUrl, shot }: {
     await endSession({ session });
     state = undefined;
   }
-  if (openUrl) {
-    const tab = await browser.tabs.create({ url: openUrl, active: false });
-    if (tab.id === undefined) throw new Error('创建标签页失败。');
-    tabId = tab.id;
-  }
   tabId ??= state?.tabId;
-  if (tabId === undefined) {
+  if (!openUrl && tabId === undefined) {
     const tabs = (await browser.tabs.query({})).map(({ id, windowId, title, url, active }) =>
       ({ tabId: id, windowId, title, url, active }));
     return { ok: true, session, tabs };
   }
   const current: Session = state ?? { controller: new AbortController(), tabs: new Set(), created: new Set() };
+  if (!state) {
+    current.controller.signal.addEventListener('abort', () => {
+      // Chrome's Cancel button aborts the controller without a CLI end command.
+      if (sessions.get(session) === current) void endSession({ session });
+    }, { once: true });
+  }
   sessions.set(session, current);
+  if (openUrl) {
+    const tab = await browser.tabs.create({ url: openUrl, active: false });
+    tabId = tab.id;
+  }
+  if (tabId === undefined) throw new Error('创建标签页失败。');
   const target = tabId;
   return withTabLock(target, async () => {
+    const previous = current.tabId;
+    const alreadyOwned = current.tabs.has(target);
     bind(current, target, Boolean(openUrl));
-    if (openUrl) await waitForTabLoad(target, current.controller.signal);
-    return { ok: true, session, page: await observe(current, shot) };
+    try {
+      if (openUrl) await waitForTabLoad(target, current.controller.signal);
+      return { ok: true, session, page: await observe(current, shot) };
+    } catch (error) {
+      if (openUrl && isTabAttached(target)) {
+        // Keep the new tab recorded for end --close-created.
+        await detachTab(target);
+      } else if (!alreadyOwned && !openUrl) {
+        current.tabs.delete(target);
+        current.tabId = previous;
+        clearTabRefs(target);
+        await releaseTab(target, current.controller);
+      }
+      throw error;
+    }
   });
 }
 

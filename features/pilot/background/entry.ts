@@ -13,6 +13,8 @@ import { streamChatCompletion, type LLMMessage } from './agent/llm';
 import { AgentRunner } from './agent/loop';
 import { initDebuggerListeners } from './cdp/debugger';
 
+export const pilotEnabled = true;
+
 type Owner = { requestId: string; sessionId: string; sourceTabId?: number };
 const connectedPorts = new Map<Browser.runtime.Port, Owner | undefined>();
 
@@ -44,9 +46,25 @@ async function broadcastDiagnostics(): Promise<void> {
 }
 
 const runner = new AgentRunner(
-  (state) => broadcast({ type: 'STATE_SYNC', state }),
+  (state) => {
+    broadcast({ type: 'STATE_SYNC', state });
+    if (state.pendingApproval) checkApprovalOwner();
+  },
   (history) => broadcast({ type: 'HISTORY_SYNC', history }),
 );
+// A closed panel cannot answer a pending approval. Allow its port to reconnect first.
+function checkApprovalOwner() {
+  const state = runner.getState();
+  const approvalId = state.pendingApproval?.approvalId;
+  if (!approvalId || [...connectedPorts.values()].some(owner => matches(owner, state))) return;
+  setTimeout(() => {
+    const current = runner.getState();
+    if (current.pendingApproval?.approvalId === approvalId &&
+        ![...connectedPorts.values()].some(owner => matches(owner, current))) {
+      void runner.stopTask().catch(() => {});
+    }
+  }, 2000);
+}
 let ready: Promise<void> | undefined;
 function initialize() {
   return ready ??= runner.initialize();
@@ -72,6 +90,7 @@ function connectPanel(port: Browser.runtime.Port) {
 
   port.onDisconnect.addListener(() => {
     connectedPorts.delete(port);
+    checkApprovalOwner();
   });
 
   port.onMessage.addListener((raw: PanelToBgMessage) => {
@@ -94,6 +113,7 @@ function connectPanel(port: Browser.runtime.Port) {
           throw new Error('请等待当前任务结束后再修改操作记录。');
         switch (raw.type) {
           case 'GET_STATE': {
+            if (!connectedPorts.has(port)) return;
             const owner = { requestId: raw.requestId, sessionId: raw.sessionId, sourceTabId: tabId };
             connectedPorts.set(port, owner);
             if (matches(owner, state)) respond({ type: 'STATE_SYNC', state });

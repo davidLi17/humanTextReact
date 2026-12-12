@@ -393,7 +393,6 @@ export default function SidePanelApp() {
   const [activeQuotedText, setActiveQuotedText] = useState<string | null>(null);
   // Per-answer UI only. Do not serialize matches or candidates into chat messages.
   const [memoryTurns, setMemoryTurns] = useState<Record<string, MemoryTurn>>({});
-  const forwardedText = useRef("");
   const [refinementSelection, setRefinementSelection] = useState<{
     assistantMessageId: string;
     text: string;
@@ -547,7 +546,6 @@ export default function SidePanelApp() {
       }
     }
     setActiveView("chat");
-    forwardedText.current = envelope.text;
     setInputText(envelope.text);
     setPrefilled(true);
     setImages([]);
@@ -2164,7 +2162,8 @@ export default function SidePanelApp() {
           nextPrompt.text,
           nextPrompt.images,
           nextPrompt.selectionContext,
-          { webCheck: nextPrompt.webCheck, typed: nextPrompt.typed, pilotEnabled: nextPrompt.pilotEnabled }
+          { webCheck: nextPrompt.webCheck, typed: nextPrompt.typed,
+            ...(pilotEnabled && nextPrompt.pilotEnabled ? { pilotEnabled: true } : {}) }
         );
         if (accepted) {
           setPromptQueue((prev) =>
@@ -2384,7 +2383,7 @@ export default function SidePanelApp() {
           messages: prepared.payload,
           memoryInput: !options.groundedGoalMeta && !options.conversationRecapMeta && !pageContextEnabled
             ? options.memoryInput ?? {
-                typed: !!options.typed && !contextToSend && text !== forwardedText.current,
+                typed: !!options.typed && !contextToSend,
                 subject: currentSession.messages.findLast(m => m.role === "user" && !m.refinementMeta)?.content,
               } : undefined,
           thinkingEnabled,
@@ -2505,8 +2504,8 @@ export default function SidePanelApp() {
         images: images && images.length > 0 ? images : undefined,
         selectionContext: useWeb ? undefined : pendingSelectionContext,
         webCheck: useWeb || undefined,
-        typed: textToSend === undefined && !activeQuotedText,
-        pilotEnabled: useBrowser,
+        typed: textToSend === undefined && !prefilled && !activeQuotedText,
+        ...(pilotEnabled && useBrowser ? { pilotEnabled: true } : {}),
         createdAt: Date.now(),
       };
       setPromptQueue((prev) => [...prev, queuedItem]);
@@ -2527,7 +2526,8 @@ export default function SidePanelApp() {
     const imagesToSend = images;
     const contextToSend = pendingSelectionContext;
     const accepted = executeSendMessage(text, imagesToSend, contextToSend, {
-      webCheck: useWeb, pilotEnabled: useBrowser, typed: textToSend === undefined && !activeQuotedText,
+      webCheck: useWeb, typed: textToSend === undefined && !prefilled && !activeQuotedText,
+      ...(pilotEnabled && useBrowser ? { pilotEnabled: true } : {}),
     });
     if (!accepted) return;
     setInputText("");
@@ -2552,7 +2552,7 @@ export default function SidePanelApp() {
     let targetImages = images;
     let targetContext = pendingSelectionContext;
     let queuedId: string | undefined;
-    let typed = textToSend === undefined && !activeQuotedText;
+    let typed = textToSend === undefined && !prefilled && !activeQuotedText;
     let useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true && !pageContextEnabled;
     let useBrowser = composerPilotSnapshot(textToSend);
 
@@ -2568,7 +2568,7 @@ export default function SidePanelApp() {
       queuedId = head.id;
       typed = !!head.typed;
       useWeb = head.webCheck === true;
-      useBrowser = head.pilotEnabled === true;
+      useBrowser = pilotEnabled && head.pilotEnabled === true;
     }
 
     if (!targetText) return;
@@ -2595,7 +2595,8 @@ export default function SidePanelApp() {
       targetText,
       targetImages,
       targetContext,
-      { allowDuringManualDispatch: true, webCheck: useWeb, typed, pilotEnabled: useBrowser }
+      { allowDuringManualDispatch: true, webCheck: useWeb, typed,
+        ...(pilotEnabled && useBrowser ? { pilotEnabled: true } : {}) }
     );
     if (!accepted) return;
     queueBlockedSessionIdRef.current = null;
@@ -2649,7 +2650,8 @@ export default function SidePanelApp() {
       target.text,
       target.images,
       target.selectionContext,
-      { allowDuringManualDispatch: true, webCheck: target.webCheck, typed: target.typed, pilotEnabled: target.pilotEnabled }
+      { allowDuringManualDispatch: true, webCheck: target.webCheck, typed: target.typed,
+        ...(pilotEnabled && target.pilotEnabled ? { pilotEnabled: true } : {}) }
     );
     if (accepted) {
       setPromptQueue((prev) => prev.filter((p) => p.id !== id));
@@ -4904,7 +4906,7 @@ export default function SidePanelApp() {
                   url={pendingSelectionContext?.source?.url}
                   onSend={(jargonReferences) => {
                     if (!executeSendMessage(inputText.trim(), images, pendingSelectionContext, {
-                      jargonReferences, typed: !activeQuotedText,
+                      jargonReferences, typed: !prefilled && !activeQuotedText,
                     })) return false;
                     setInputText("");
                     setPrefilled(false);

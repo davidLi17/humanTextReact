@@ -1,5 +1,4 @@
 import { SettingsUtils } from '@/entrypoints/shared/settingsUtils';
-import { canUseDeepSeekWeb } from '@/entrypoints/shared/deepSeekWeb';
 import { DEFAULT_PREFERENCES, PREFERENCES_KEY } from '../shared/defaults';
 import type { AgentSettings, PilotPreferences } from '../shared/types';
 
@@ -11,7 +10,7 @@ async function readSettings(): Promise<AgentSettings> {
   return {
     model: 'deepseek-flash',
     baseUrl: config.baseUrl,
-    apiKey: canUseDeepSeekWeb(config) ? config.apiKey : '',
+    apiKey: SettingsUtils.isApiKeyConfigured(config.apiKey) ? config.apiKey : '',
     thinkingEnabled: config.thinkingEnabled,
     autoVision: prefs.autoVision,
     approvalMode: prefs.approval ? 'risk' : 'auto',
@@ -24,7 +23,7 @@ async function readSettings(): Promise<AgentSettings> {
 
 export async function loadSettings() {
   const settings = await readSettings();
-  if (!settings.apiKey) throw new Error('操作浏览器需要在设置中选择 DeepSeek 官方 Flash 并保存对应密钥。');
+  if (!settings.apiKey) throw new Error('操作浏览器需要先在设置中保存接口密钥。');
   return settings;
 }
 

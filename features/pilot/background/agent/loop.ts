@@ -15,6 +15,7 @@ import {
   TOOL_LABELS,
 } from '../../shared/defaults';
 import { recordDiagnosticLog } from '../../shared/diagnostics';
+import { RequestTimeoutGuard } from '@/entrypoints/shared/requestTimeout';
 import type {
   AgentSessionState,
   AgentSettings,
@@ -175,11 +176,14 @@ export class AgentRunner {
     const cancel = () => controller.abort(signal.reason);
     signal.throwIfAborted();
     signal.addEventListener('abort', cancel, { once: true });
+    // Keep the worker awake even before the first debugger attach or while awaiting approval.
+    const keepAlive = new RequestTimeoutGuard(controller, { armStreamingTimeouts: false });
     this.abortController = controller;
     try {
       this.activeRun = this.run(requestId, sessionId, prompt, tabId, settings, controller);
       return await this.activeRun;
     } finally {
+      keepAlive.dispose();
       signal.removeEventListener('abort', cancel);
       this.abortController = null;
       this.activeRun = null;
@@ -212,7 +216,7 @@ export class AgentRunner {
     this.emit();
     await this.executeTask(prompt, userMessage, tabId, settings, controller);
     const last = this.state.timeline.at(-1);
-    if (last?.kind === 'outcome') return last.summary;
+    if (last?.kind === 'outcome') return last.details ? last.summary + '\n\n' + last.details : last.summary;
     if (last?.kind === 'assistant' && last.text) return last.text;
     return this.state.errorMessage || '任务已结束，模型没有返回摘要。';
   }
@@ -783,7 +787,7 @@ export class AgentRunner {
 
             const previewRaw = JSON.stringify(res.output);
             patchToolItem({
-              status: 'success',
+              status: res.output.ok === false ? 'error' : 'success',
               summary: res.summary,
               resultPreview: previewRaw.length > 1600 ? `${previewRaw.slice(0, 1600)}…` : previewRaw,
               ...(res.screenshotDataUrl ? { screenshotDataUrl: res.screenshotDataUrl } : {}),

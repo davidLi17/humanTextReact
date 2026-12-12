@@ -1,4 +1,4 @@
-import type { routePilot } from "pilot-bg";
+import { pilotEnabled, type routePilot } from "pilot-bg";
 import {
   canUseDeepSeekWeb, prepareDeepSeekWebText, DEEPSEEK_WEB_INSTRUCTION,
   newWebEvidence, collectWebEvidence, formatWebEvidence,
@@ -530,13 +530,13 @@ export class TranslationService {
         }
       }
 
-      if (params.pilot && target.kind === "sidepanel" && target.sessionId) {
-        const task = await params.pilot.route({
+      if (pilotEnabled && params.pilot && target.kind === "sidepanel" && target.sessionId) {
+        const task = await timeoutGuard.run(params.pilot.route({
           requestId, sessionId: target.sessionId, text, messages: chatMessages,
           senderUrl: params.pilot.senderUrl, signal: controller.signal,
           // Keep the queue occupied while the browser loop handles its own timeouts.
           onStart: () => timeoutGuard.completeStream(),
-        });
+        }));
         if (!RequestManager.isActiveRequest(requestId)) return;
         if (task) {
           localResultSelected = true;
@@ -584,9 +584,7 @@ export class TranslationService {
       ) : undefined;
       if (!RequestManager.isActiveRequest(requestId)) return;
       if (memoryTurn) {
-        const preference = params.memoryInput?.typed && typeof question === "string" && /^以后/.test(question)
-          ? "如果用户提出以后的讲解方式，本轮就按要求直接举例讲解。长期保存由用户在界面确认，不要声称已保存。"
-          : memoryPrompt(memoryTurn.used);
+        const preference = memoryPrompt(memoryTurn.used);
         if (preference) {
           const system = messagesPayload.find(m => m.role === "system" && typeof m.content === "string");
           if (system) system.content += "\n\n" + preference;
