@@ -1,3 +1,4 @@
+import type { routePilot } from "pilot-bg";
 import {
   canUseDeepSeekWeb, prepareDeepSeekWebText, DEEPSEEK_WEB_INSTRUCTION,
   newWebEvidence, collectWebEvidence, formatWebEvidence,
@@ -104,6 +105,7 @@ export interface ChatRoleMessage {
 }
 
 export interface TranslationParams {
+  pilot?: { route: typeof routePilot; senderUrl: string };
   text?: string;
   messages?: ChatRoleMessage[];
   images?: ImageContent[];
@@ -401,7 +403,7 @@ export class TranslationService {
   private static async deliverLocalResult(
     original: string,
     content: string,
-    resultSource: TranslationResultSource,
+    resultSource: TranslationResultSource | undefined,
     requestContext: RequestContext
   ): Promise<string | void> {
     const { requestId, controller } = requestContext;
@@ -427,7 +429,7 @@ export class TranslationService {
       resultSource
     )
       .catch((error) =>
-        logger.error("保存本地生词本结果历史失败:", error)
+        logger.error(resultSource ? "保存本地生词本结果历史失败:" : "保存操作结果历史失败:", error)
       );
     return content;
   }
@@ -522,6 +524,20 @@ export class TranslationService {
             JARGON_VAULT_RESULT_SOURCE,
             requestContext
           );
+        }
+      }
+
+      if (params.pilot && target.kind === "sidepanel" && target.sessionId) {
+        const task = await params.pilot.route({
+          requestId, sessionId: target.sessionId, text, messages: chatMessages,
+          senderUrl: params.pilot.senderUrl, signal: controller.signal,
+          // Keep the queue occupied while the browser loop handles its own timeouts.
+          onStart: () => timeoutGuard.completeStream(),
+        });
+        if (!RequestManager.isActiveRequest(requestId)) return;
+        if (task) {
+          localResultSelected = true;
+          return await this.deliverLocalResult(task.prompt, task.summary, undefined, requestContext);
         }
       }
 

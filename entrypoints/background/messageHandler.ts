@@ -1,3 +1,4 @@
+import { routePilot } from "pilot-bg";
 import { listWebWordMarks, lookupWebWordMark, openWebWordMark, removeWebWordMark, saveAnchoredWord } from "./webWordMarks";
 import { WEB_WORD_LIST, WEB_WORD_LOOKUP, WEB_WORD_OPEN, WEB_WORD_REMOVE } from "../shared/webWordMarks";
 import { normalizeProgressDraftSource, PROGRESS_DRAFT_SYSTEM_PROMPT } from "../shared/progressDraft";
@@ -175,6 +176,11 @@ export class MessageHandler {
         const translationParams = {
           text: request.text,
           messages: request.messages,
+          ...(request.pilotEnabled === true && responseMode === "text" &&
+            typeof request.requestId === "string" && request.requestId.trim() &&
+            !selectionContext && !jargonReferences && !request.bypassJargonVault &&
+            isVerifiedGenUiSender(request, sender, browser.runtime)
+            ? { pilot: { route: routePilot, senderUrl: sender.url! } } : {}),
           webCheck,
           images: request.images || [],
           thinkingEnabled,
