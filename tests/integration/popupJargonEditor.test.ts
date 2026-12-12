@@ -1,7 +1,11 @@
 import { Window } from "happy-dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { PopupManager } from "../../entrypoints/content/popupManager";
+import { MessageHandler } from "../../entrypoints/background/messageHandler";
+import { JARGON_STORAGE_KEY } from "../../entrypoints/shared/jargonTypes";
+import { WEB_WORD_MARKS } from "../../entrypoints/shared/webWordMarks";
 import {
+  createMemoryBrowserStorage,
   preserveGlobals,
   setTestGlobal,
 } from "../helpers/testEnvironment.js";
@@ -24,6 +28,51 @@ function createBrowser(sendMessage: (message: unknown) => Promise<unknown>) {
 }
 
 describe("Content 浮窗生词本编辑器", () => {
+  test.each([false, true])("bilibili 单页跳转后收藏成功（携带选区：%s）", async (withSelection) => {
+    const originalUrl = "https://www.bilibili.com/video/BV1rVCgzxEHU";
+    const currentUrl = `${originalUrl}?p=2`;
+    const page = new Window({ url: currentUrl });
+    setTestGlobal("window", page);
+    setTestGlobal("document", page.document);
+    setTestGlobal("navigator", page.navigator);
+    const memory = createMemoryBrowserStorage();
+    const replies: any[] = [];
+    const mock = createBrowser((request) => new Promise((resolve) => {
+      MessageHandler.handleRuntimeMessage(request, {
+        id: "ext", frameId: 0, url: originalUrl, tab: { id: 1, url: currentUrl } as Browser.tabs.Tab,
+      }, (response) => { replies.push(response); resolve(response); });
+    }));
+    Object.assign(mock.storage, memory.browser.storage);
+    Object.assign(mock.runtime, {
+      id: "ext", getURL: (path: string) => `chrome-extension://ext/${path.replace(/^\//, "")}`,
+    });
+    setTestGlobal("browser", mock);
+    const manager = new PopupManager();
+    try {
+      const popup = manager.showPopup("RAG", "bilibili-save", false, withSelection ? {
+        selectedText: "RAG", paragraph: "用 RAG 查资料。", source: { url: currentUrl },
+      } : undefined, false);
+      manager.updateTranslation({ requestId: "bilibili-save", content: "先查资料再回答。", done: true } as any);
+      (popup.querySelector(".translator-vault-btn") as HTMLButtonElement).click();
+      const editor = popup.querySelector(".translator-jargon-editor")!;
+      const submit = new page.Event("submit", { bubbles: true, cancelable: true });
+      Object.defineProperty(submit, "isTrusted", { value: true });
+      editor.dispatchEvent(submit as unknown as Event);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(replies).toHaveLength(1);
+      expect(replies[0]).toMatchObject({ success: true, marked: false });
+      expect(popup.textContent).not.toContain("无效的网页标注来源");
+      expect(popup.querySelector(".translator-jargon-editor")).toBeNull();
+      expect(popup.querySelector(".translator-vault-btn")?.textContent).toBe("已收藏 ✓");
+      const saved = memory.stores.local[JARGON_STORAGE_KEY] as any[];
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({
+        term: "RAG", explanation: "先查资料再回答。", sourceUrl: currentUrl,
+      });
+      expect(memory.stores.local[WEB_WORD_MARKS]).toBeUndefined();
+    } finally { manager.destroy(); page.happyDOM.abort(); }
+  });
+
   test("自动携带段落时保留可展开预览并隐藏确认按钮", () => {
     const page = new Window({ url: "https://example.com/article" });
     setTestGlobal("window", page);

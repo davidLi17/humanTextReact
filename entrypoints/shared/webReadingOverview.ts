@@ -4,9 +4,6 @@ import type {
   WebReadingOverviewMeta,
 } from "./chatTypes";
 
-export const WEB_READING_OVERVIEW_MAX_INPUT_CHARS = 48_000;
-export const WEB_READING_OVERVIEW_TOO_LONG_MESSAGE =
-  "全部分段解读结果超过 48,000 字符，当前无法在保证全文覆盖的前提下生成总览。";
 export const WEB_READING_OVERVIEW_STALE_MESSAGE =
   "分段解读结果已经变化，这份总览无法继续重试，请重新点击「生成全文总览」。";
 
@@ -246,9 +243,6 @@ export function prepareWebReadingOverviewRequest(
   const userContent = buildOverviewUserContent(completed.run);
   const inputChars =
     WEB_READING_OVERVIEW_SYSTEM_PROMPT.length + userContent.length;
-  if (inputChars > WEB_READING_OVERVIEW_MAX_INPUT_CHARS) {
-    return { success: false, error: WEB_READING_OVERVIEW_TOO_LONG_MESSAGE };
-  }
 
   const meta: WebReadingOverviewMeta = {
     kind: "web-reading-overview",

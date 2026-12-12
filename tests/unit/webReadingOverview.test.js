@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  WEB_READING_OVERVIEW_MAX_INPUT_CHARS,
   WEB_READING_OVERVIEW_STALE_MESSAGE,
   WEB_READING_OVERVIEW_SYSTEM_PROMPT,
-  WEB_READING_OVERVIEW_TOO_LONG_MESSAGE,
   deriveCompletedReadingRun,
   getWebReadingOverviewActions,
   prepareWebReadingOverviewRequest,
@@ -157,25 +155,14 @@ describe("网页全文总览", () => {
     expect(payload).not.toContain("别的回答");
   });
 
-  test("48,000 字符硬上限包含 system 和段标签，超出后不截断且不返回请求", () => {
-    const overheadRequest = prepareWebReadingOverviewRequest(
-      [...segment("small", 1, 1, { assistantContent: "x" })],
-      "small"
+  test("超过旧字符上限的全文总览仍完整发送", () => {
+    const content = "x".repeat(60_220) + "末尾标记";
+    const prepared = prepareWebReadingOverviewRequest(
+      [...segment("long", 1, 1, { assistantContent: content })], "long"
     );
-    expect(overheadRequest.success).toBe(true);
-    const overhead = overheadRequest.inputChars - 1;
-    const exact = prepareWebReadingOverviewRequest(
-      [...segment("exact", 1, 1, { assistantContent: "x".repeat(WEB_READING_OVERVIEW_MAX_INPUT_CHARS - overhead) })],
-      "exact"
-    );
-    expect(exact.success).toBe(true);
-    expect(exact.inputChars).toBe(WEB_READING_OVERVIEW_MAX_INPUT_CHARS);
-
-    const tooLong = prepareWebReadingOverviewRequest(
-      [...segment("long", 1, 1, { assistantContent: "x".repeat(WEB_READING_OVERVIEW_MAX_INPUT_CHARS - overhead + 1) })],
-      "long"
-    );
-    expect(tooLong).toEqual({ success: false, error: WEB_READING_OVERVIEW_TOO_LONG_MESSAGE });
+    expect(prepared.success).toBe(true);
+    expect(prepared.inputChars).toBeGreaterThan(48_000);
+    expect(prepared.messages[1].content).toContain(content);
   });
 
   test("分段内容或助手 ID 变化会使旧 fingerprint 失效，专用重试被拒绝", () => {

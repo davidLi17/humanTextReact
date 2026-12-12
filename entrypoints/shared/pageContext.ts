@@ -20,8 +20,8 @@ export const MAX_ATTACHED_PAGE_CHARS = 160_000;
 export const MAX_TOTAL_ATTACHED_PAGE_CHARS = 500_000;
 /** 网页范围选择器每段的字符数。 */
 export const ATTACHED_PAGE_SEGMENT_CHARS = 16_000;
-/** 发送模型前保守估算的默认字符上限。 */
-export const DEFAULT_CHAT_REQUEST_MAX_CHARS = 48_000;
+/** 普通请求不设固定字符上限，由模型服务判断实际上下文容量。 */
+export const DEFAULT_CHAT_REQUEST_MAX_CHARS = Number.POSITIVE_INFINITY;
 
 type PageMeta = NonNullable<ChatMessage["pageMeta"]>;
 type AttachedPage = NonNullable<PageMeta["attachedPage"]>;
