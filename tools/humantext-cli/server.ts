@@ -1,42 +1,25 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { BridgeRequest as Command, BridgeReply as Reply } from "../../features/pilot/shared/protocol";
+export type { Command, Reply };
 
 export const PORT = 17683;
 const HOST = "127.0.0.1";
 export const SERVICE_URL = `http://${HOST}:${PORT}`;
 
-export interface Command {
-  v: 1;
-  requestId: string;
-  session: string;
-  action: "look" | "do" | "end";
-  tabId?: number;
-  viewId?: string;
-  args: Record<string, unknown>;
-}
-
 type Data = Record<string, unknown>;
-export interface Reply {
-  v: 1;
-  requestId: string;
-  ok: boolean;
-  data?: Data;
-  error?: { code: string; message: string; failedStep?: number };
-}
 
 type Peer = Bun.ServerWebSocket<{ version?: string; heartbeat?: ReturnType<typeof setInterval> }>;
 
 async function saveScreenshot(data: Data) {
-  for (const key of ["screenshotDataUrl", "screenshot", "shot"]) {
-    const value = data[key];
-    if (typeof value !== "string") continue;
-    const match = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(value);
-    if (!match) continue;
-    const path = join(tmpdir(), `humantext-${crypto.randomUUID()}.${match[1]}`);
-    await Bun.write(path, Buffer.from(match[2], "base64"));
-    delete data[key];
-    data.screenshotPath = path;
-  }
+  const value = data.screenshotDataUrl;
+  if (typeof value !== "string") return;
+  const match = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(value);
+  if (!match) return;
+  const path = join(tmpdir(), `humantext-${crypto.randomUUID()}.${match[1]}`);
+  await Bun.write(path, Buffer.from(match[2], "base64"));
+  delete data.screenshotDataUrl;
+  data.screenshotPath = path;
 }
 
 export function startServer(port = PORT) {

@@ -107,18 +107,7 @@ export async function runCommand(argv: string[], url = SERVICE_URL): Promise<Out
 
   try {
     const reply = await send(url, command);
-    const { session, action, tabId } = command;
-    let data = reply.data ?? {};
-    if (action === "look" && data.tabId !== undefined && !data.page) data = { page: data };
-    if (action === "do" && reply.ok && !data.page) {
-      const snapshot = await send(url, {
-        v: 1, requestId: crypto.randomUUID(), session, action: "look", tabId,
-        args: command.args.shot ? { shot: true } : {},
-      }).catch(() => null);
-      if (snapshot?.ok) data.page = snapshot.data?.page ?? snapshot.data;
-      else data.pageError = snapshot?.error ?? { code: "page_unavailable", message: "请用 look 重新读取。" };
-    }
-    return { ok: reply.ok, session, ...data, ...(reply.error && { error: reply.error }) };
+    return { ok: reply.ok, session: command.session, ...reply.data, ...(reply.error && { error: reply.error }) };
   } catch {
     return failed("outcome_unknown", "连接中断，请先用 look 核对页面。");
   }

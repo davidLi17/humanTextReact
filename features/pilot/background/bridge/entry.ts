@@ -1,8 +1,7 @@
 import { startConnection } from "./connection";
-import { createDispatcher, type Batch } from "./dispatch";
+import { createDispatcher } from "./dispatch";
+import { lookPage, runSteps, endSession } from "../cdp/batch";
 
 export function registerBridge() {
-  // 独立分支可先构建连接部分，合入执行模块后由 Vite 静态打包。
-  const modules = import.meta.glob<Batch>("../cdp/batch.ts", { eager: true });
-  startConnection(createDispatcher(modules["../cdp/batch.ts"]));
+  startConnection(createDispatcher({ lookPage, runSteps, endSession }));
 }

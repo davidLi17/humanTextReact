@@ -5,6 +5,7 @@ import { clearTabRefs, getDocumentKey, isElementRef } from './refs';
 import { captureSnapshot, readReadablePage } from './snapshot';
 import { BROWSER_TOOLS, captureViewportScreenshot, executeBrowserTool, waitForTabLoad } from './tools';
 import { setActiveTabVisual } from './visuals';
+import type { Step, Failure } from '../../shared/protocol';
 
 interface Session {
   controller: AbortController;
@@ -13,9 +14,6 @@ interface Session {
   created: Set<number>;
   view?: { id: string; tabId: number; generation: number; document: string };
 }
-
-type Step = { action: string; args?: Record<string, unknown> };
-type Failure = { code: string; message: string; failedStep?: number };
 
 const sessions = new Map<string, Session>();
 const actions = new Set(BROWSER_TOOLS.map(tool => tool.function.name));

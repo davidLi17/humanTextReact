@@ -1,4 +1,5 @@
 import type { AgentSessionState, BgToPanelMessage, PanelCommand } from '../shared/types';
+import { PANEL_PORT_NAME } from '../shared/defaults';
 
 type Task = { requestId: string; sessionId: string };
 type Ack = Extract<BgToPanelMessage, { type: 'COMMAND_ACK' }>;
@@ -15,7 +16,7 @@ export class PanelConnection {
   connect() {
     if (this.port) return;
     window.clearTimeout(this.reconnectTimer);
-    const port = browser.runtime.connect({ name: 'bp-sidepanel-port' });
+    const port = browser.runtime.connect({ name: PANEL_PORT_NAME });
     this.port = port;
     port.onMessage.addListener((message: BgToPanelMessage) => {
       if (this.port !== port) return;
@@ -32,7 +33,7 @@ export class PanelConnection {
       this.port = null;
       this.reconnectTimer = window.setTimeout(() => this.connect(), 500);
     });
-    port.postMessage({ type: 'GET_STATE', ...this.task });
+    port.postMessage({ type: 'GET_STATE', ...this.task } satisfies PanelCommand);
   }
 
   request(command: Command): Promise<void> {

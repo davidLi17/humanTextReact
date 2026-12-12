@@ -1,5 +1,4 @@
 export function registerPilot() {}
 
-export async function routePilot(_input: unknown): Promise<{ prompt: string; summary: string } | undefined> {
-  return undefined;
-}
+export const routePilot: typeof import("../../features/pilot/background/entry").routePilot =
+  async () => undefined;

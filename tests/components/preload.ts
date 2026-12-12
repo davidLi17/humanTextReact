@@ -1,6 +1,7 @@
 import {installImageStoreEnvironment} from "../helpers/imageStoreEnvironment";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { plugin } from "bun";
+import { mock } from "bun:test";
 
 GlobalRegistrator.register({
   url: "chrome-extension://human-language-translator/sidepanel.html",
@@ -19,6 +20,10 @@ plugin({
     }));
   },
 });
+
+// WXT 默认准备商店版别名，组件测试需要实际渲染自用版开关。
+const pilotPanel = await import("../../features/pilot/sidepanel/entry");
+mock.module("pilot-panel", () => pilotPanel);
 
 Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
   configurable: true,

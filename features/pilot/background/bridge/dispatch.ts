@@ -1,7 +1,7 @@
 import { trackSessions } from "./sessions";
 
-type Step = { action: string; args?: Record<string, unknown> };
-type Failure = { code: string; message: string; failedStep?: number };
+import type { BridgeRequest, BridgeReply, Failure, Step } from "../../shared/protocol";
+export type { BridgeRequest } from "../../shared/protocol";
 type Result = { ok: boolean; error?: Failure; [key: string]: unknown };
 
 export interface Batch {
@@ -10,22 +10,11 @@ export interface Batch {
   endSession(input: { session: string; closeCreated?: boolean }): Promise<Result>;
 }
 
-export interface BridgeRequest {
-  v: 1;
-  requestId: string;
-  session: string;
-  action: "look" | "do" | "end";
-  tabId?: number;
-  viewId?: string;
-  args: { openUrl?: string; shot?: boolean; steps?: Step[]; closeCreated?: boolean };
-}
-
-export function createDispatcher(batch?: Batch) {
-  const sessions = trackSessions(input => batch!.endSession(input));
-  async function dispatch({ requestId, session, action, tabId, viewId, args = {} }: BridgeRequest) {
-    const header = { v: 1, requestId };
+export function createDispatcher(batch: Batch) {
+  const sessions = trackSessions(input => batch.endSession(input));
+  async function dispatch({ requestId, session, action, tabId, viewId, args = {} }: BridgeRequest): Promise<BridgeReply> {
+    const header = { v: 1, requestId } as const;
     try {
-      if (!batch) throw new Error("自用版未包含浏览器执行模块");
       let result: Result;
       switch (action) {
         case "look":

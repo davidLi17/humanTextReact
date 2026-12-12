@@ -38,7 +38,7 @@ test("status、look、do、end 通过同一个扩展连接，原样传递动作�
     tabId: 17, viewId: "v7", title: "文章", url: "https://example.com/",
     text: "中文说明", tree: "@e3 textbox 搜索", headings: ["文章"], viewport: { scrollY: 0 }, truncated: false,
   };
-  const steps = [{ action: "find_elements", args: { text: "中文说明" } }];
+  const steps = [{ action: "find_elements", args: { query: "中文说明" } }];
   const file = join(tmpdir(), `humantext-${crypto.randomUUID()}.json`);
   await Bun.write(file, JSON.stringify(steps));
   const client = fakeExtension((request, reply) => {
