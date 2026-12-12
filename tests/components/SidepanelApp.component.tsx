@@ -2013,21 +2013,6 @@ describe("Sidepanel GenUI request lifecycle", () => {
       expect(messages[1]).toMatchObject({ content: "之前的回答", status: "completed", genUi: { id: "local-card" } });
     });
   });
-  test("不支持工具时等用户点击重试才请求纯文字", async () => {
-    const mock = createBrowserMock({ sessions: [createOngoingSession()], activeSessionId: "ongoing-session" });
-    setTestGlobal("browser", mock.browser);
-    render(<SidePanelApp />);
-    await askQuestion();
-    const first = await waitFor(() => {
-      expect(getTranslateMessages(mock)).toHaveLength(1);
-      return getTranslateMessages(mock)[0];
-    });
-    act(() => mock.emitRuntimeMessage({ ...terminal(first), content: "", genUi: undefined, error: "当前模型不支持自动图解，点重试可获取文字回答。" }));
-    expect(getTranslateMessages(mock)).toHaveLength(1);
-    fireEvent.click(await screen.findByRole("button", { name: "重试" }));
-    await waitFor(() => expect(getTranslateMessages(mock)).toHaveLength(2));
-    expect(getTranslateMessages(mock)[1].autoGenUi).toBeUndefined();
-  });
   test("normal question shows text and interactive card in one answer, restores state and supplies follow-up context", async () => {
     const pending = createDeferred<any>();
     const mock = createBrowserMock({ sessions: [createOngoingSession()], activeSessionId: "ongoing-session", runtimeSendMessage: (message) => message.responseMode ? pending.promise : { success: true } });

@@ -2,8 +2,6 @@ import { VISUAL_GUIDANCE } from "./prompt";
 import { explanationComponentJsonSchemas } from "./catalog";
 import { AUTO_GENUI_FALLBACK_MAX_CHARS } from "./parse";
 
-export const TOOL_UNSUPPORTED = "当前模型不支持自动图解，点重试可获取文字回答。";
-
 export const RENDER_INTERACTIVE_EXPLANATION_TOOL_NAME =
   "render_interactive_explanation";
 

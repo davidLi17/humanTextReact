@@ -137,7 +137,6 @@ import type { MemoryTurn, MemoryInput } from "../shared/explanationMemory";
 import JargonVaultPanel from "./components/JargonVaultPanel";
 import JargonSaveDialog from "./components/JargonSaveDialog";
 import PrismResultTabs from "./components/PrismResultTabs";
-import { TOOL_UNSUPPORTED } from "@/entrypoints/shared/genui/tool";
 import GenUiMessageCard from "./genui/GenUiMessageCard";
 import { useGenUiRequest, useGenUiFeature, acceptGenUiCompletion, prefersTextOnly, prepareAutoGenUiRequest } from "./genui/useGenUiRequest";
 import { getAssistantReadableContent } from "@/entrypoints/shared/chatTypes";
@@ -443,7 +442,6 @@ export default function SidePanelApp() {
   const chatContentRef = useRef<HTMLElement>(null);
   const activeRequestIdRef = useRef<string | undefined>(undefined);
   const sendSidepanelRequest = (request: any) => sendImageRequest(request, () => activeRequestIdRef.current === request.requestId);
-  const toolsRejected = useRef(false);
   const [drawingId, setDrawingId] = useState<string>();
   const genUiRequestRef = useRef<{ requestId: string; meta: GenUiRequestMeta; automatic?: boolean } | undefined>(undefined);
   const activeRequestOwnerRef = useRef<ActiveSidepanelRequest | undefined>(
@@ -858,7 +856,6 @@ export default function SidePanelApp() {
     void initSettings();
 
     const unsubscribe = SettingsUtils.onSettingsChanged((newSettings) => {
-      toolsRejected.current = false;
       const supported = canUseDeepSeekWeb(newSettings);
       setWebAvailable(supported);
       requestSettingsRef.current = {
@@ -996,7 +993,7 @@ export default function SidePanelApp() {
     payload: ChatPayloadMessage[],
     enabled = true
   ) => {
-    if (!genUiFeature.enabled || !enabled || toolsRejected.current ||
+    if (!genUiFeature.enabled || !enabled ||
         prefersTextOnly(history.findLast(item => item.role === "user")?.content ?? "")) return {};
     const meta = prepareAutoGenUiRequest(history, payload, assistantMessageId);
     genUiRequestRef.current = { requestId, meta, automatic: true };
@@ -1167,7 +1164,6 @@ export default function SidePanelApp() {
         const preview = !done
           ? normalizeGenUiAttachment(message.genUiPreview)
           : undefined;
-        if (genUiRequest && error === TOOL_UNSUPPORTED) toolsRejected.current = true;
         if (manualGenUi) {
           if (!clearActiveRequest(requestId)) return;
           setIsStreaming(false);
@@ -3246,7 +3242,6 @@ export default function SidePanelApp() {
               focus: refinementMeta.targetExcerpt,
             } : {}) : undefined,
         ...automaticGenUiParams(currentRequestId, assistantMessageId, historyMessages, messagesPayload,
-          currentSession.messages[targetAssistantIndex]?.errorMessage !== TOOL_UNSUPPORTED &&
           !replayPrompt && !groundedGoalMeta && !conversationRecapMeta && !(refinementMeta ? false : requestSettingsRef.current.prismMode)),
       })) as WebReadingResponse;
       if (response?.success === false) {
