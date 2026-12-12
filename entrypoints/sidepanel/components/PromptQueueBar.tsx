@@ -17,6 +17,7 @@ export interface QueuedPrompt {
   images?: ChatMessage["images"];
   selectionContext?: SelectionContext;
   webCheck?: boolean;
+  typed?: boolean;
   createdAt: number;
 }
 

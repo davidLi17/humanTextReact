@@ -81,10 +81,13 @@ interface Settings {
   fontScalePercent: number;
 }
 
+import { MemorySettings } from "../shared/ExplanationMemoryControls";
+
 export type TabCategory =
   | "all"
   | "api"
   | "interaction"
+  | "memory"
   | "appearance"
   | "diagnostics";
 
@@ -118,6 +121,7 @@ const TABS: TabItem[] = [
   { id: "all", label: "全部展开", icon: AllApplication },
   { id: "api", label: "API 与模型", icon: Api },
   { id: "interaction", label: "划词与交互", icon: SettingTwo },
+  { id: "memory", label: "讲解记忆", icon: SettingTwo },
   { id: "appearance", label: "外观显示", icon: Platte },
   { id: "diagnostics", label: "备份与诊断", icon: Protect },
 ];
@@ -1375,6 +1379,8 @@ function Options() {
           </section>
         )}
 
+        {(activeTab === "all" || activeTab === "memory") && <MemorySettings />}
+
         {/* 备份与诊断卡片 */}
         {showDiagnosticsSection && (
           <>
@@ -1485,7 +1491,7 @@ function Options() {
 
               <div className="setting-hint" style={{ marginBottom: "16px" }}>
                 将翻译历史、生词本、侧边栏会话与用户设置聚合导出为一个 JSON
-                文件，换机或重装扩展时可一键恢复。备份绝不包含 API Key。
+                文件，换机或重装扩展时可一键恢复。备份不包含 API Key 和讲解记忆。
               </div>
 
               <div className="diagnostic-actions">

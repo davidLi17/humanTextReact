@@ -100,6 +100,7 @@ import {
   type JargonSaveDraft,
 } from "@/entrypoints/shared/jargonDraft";
 import {
+  REFINEMENT_LABELS,
   buildExplanationRefinementMessageText,
   createExplanationRefinementMeta,
   getValidExplanationRefinementMeta,
@@ -129,6 +130,8 @@ import {
 import { ImageUtils } from "@/entrypoints/popup/utils/imageUtils";
 import CollapsibleThinkingChain from "@/entrypoints/popup/components/CollapsibleThinkingChain";
 import ThemeModeSelector from "@/entrypoints/popup/components/ThemeModeSelector";
+import { MemoryArea, MemoryControls } from "../shared/ExplanationMemoryControls";
+import type { MemoryTurn, MemoryInput } from "../shared/explanationMemory";
 import JargonVaultPanel from "./components/JargonVaultPanel";
 import JargonSaveDialog from "./components/JargonSaveDialog";
 import PrismResultTabs from "./components/PrismResultTabs";
@@ -386,6 +389,9 @@ export default function SidePanelApp() {
   }>({ left: 0, top: 0, placement: "top" });
   const [selectedQuoteText, setSelectedQuoteText] = useState<string>("");
   const [activeQuotedText, setActiveQuotedText] = useState<string | null>(null);
+  // Per-answer UI only. Do not serialize matches or candidates into chat messages.
+  const [memoryTurns, setMemoryTurns] = useState<Record<string, MemoryTurn>>({});
+  const forwardedText = useRef("");
   const [refinementSelection, setRefinementSelection] = useState<{
     assistantMessageId: string;
     text: string;
@@ -537,6 +543,7 @@ export default function SidePanelApp() {
       }
     }
     setActiveView("chat");
+    forwardedText.current = envelope.text;
     setInputText(envelope.text);
     setImages([]);
     setPendingSelectionContext(
@@ -1137,6 +1144,15 @@ export default function SidePanelApp() {
           : undefined;
         const rejectedGenUi = Boolean(manualGenUi && !error && !attachment);
         const targetSessionId = owner.sessionId;
+        if (done && !error && owner.sessionId === activeSessionIdRef.current) {
+          setMemoryTurns(old => {
+            const next = { ...old };
+            if (message.memoryTurn?.used?.length || message.memoryTurn?.suggestion) {
+              next[owner.assistantMessageId] = message.memoryTurn;
+            } else delete next[owner.assistantMessageId];
+            return next;
+          });
+        }
         const updatedSessions = sessionsRef.current.map((s) => {
             if (s.id !== targetSessionId) return s;
 
@@ -1423,7 +1439,6 @@ export default function SidePanelApp() {
 
     const handleScroll = () => {
       setQuoteBarVisible(false);
-      setRefinementSelection(null);
       if (chatContentRef.current) {
         const { scrollTop, scrollHeight, clientHeight } = chatContentRef.current;
         const nextState = getScrollFollowState(
@@ -2130,7 +2145,7 @@ export default function SidePanelApp() {
           nextPrompt.text,
           nextPrompt.images,
           nextPrompt.selectionContext,
-          { webCheck: nextPrompt.webCheck }
+          { webCheck: nextPrompt.webCheck, typed: nextPrompt.typed }
         );
         if (accepted) {
           setPromptQueue((prev) =>
@@ -2220,6 +2235,8 @@ export default function SidePanelApp() {
       elementSnapshots?: ElementSnapshot[];
       allowDuringManualDispatch?: boolean;
       webCheck?: boolean;
+      typed?: boolean;
+      memoryInput?: MemoryInput;
       refinementMeta?: ChatMessage["refinementMeta"];
       groundedGoalMeta?: ChatMessage["groundedGoalMeta"];
       conversationRecapMeta?: ChatMessage["conversationRecapMeta"];
@@ -2341,6 +2358,11 @@ export default function SidePanelApp() {
         sessionId: currentSession.id,
         ...(options.webCheck ? { webCheck: true, text, prismMode: false } : {
           messages: prepared.payload,
+          memoryInput: !options.groundedGoalMeta && !options.conversationRecapMeta && !pageContextEnabled
+            ? options.memoryInput ?? {
+                typed: !!options.typed && !contextToSend && text !== forwardedText.current,
+                subject: currentSession.messages.findLast(m => m.role === "user" && !m.refinementMeta)?.content,
+              } : undefined,
           thinkingEnabled,
           prismMode: options.prismMode ?? requestSettingsRef.current.prismMode,
           ...automaticGenUiParams(currentRequestId, assistantMessageId, updatedSession.messages.slice(0, -1), prepared.payload,
@@ -2402,6 +2424,11 @@ export default function SidePanelApp() {
       undefined,
       {
         refinementMeta,
+        memoryInput: {
+          mode,
+          subject: sourceUserMessage?.content,
+          focus: refinementSelection?.assistantMessageId === assistantMessage.id ? excerpt : undefined,
+        },
         prismMode: false,
         bypassJargonVault: true,
       }
@@ -2453,6 +2480,7 @@ export default function SidePanelApp() {
         images: images && images.length > 0 ? images : undefined,
         selectionContext: useWeb ? undefined : pendingSelectionContext,
         webCheck: useWeb || undefined,
+        typed: textToSend === undefined && !activeQuotedText,
         createdAt: Date.now(),
       };
       setPromptQueue((prev) => [...prev, queuedItem]);
@@ -2471,7 +2499,7 @@ export default function SidePanelApp() {
     // 空闲态直接执行发送
     const imagesToSend = images;
     const contextToSend = pendingSelectionContext;
-    const accepted = executeSendMessage(text, imagesToSend, contextToSend, { webCheck: useWeb });
+    const accepted = executeSendMessage(text, imagesToSend, contextToSend, { webCheck: useWeb, typed: textToSend === undefined && !activeQuotedText });
     if (!accepted) return;
     setInputText("");
     setActiveQuotedText(null);
@@ -2494,6 +2522,7 @@ export default function SidePanelApp() {
     let targetImages = images;
     let targetContext = pendingSelectionContext;
     let queuedId: string | undefined;
+    let typed = textToSend === undefined && !activeQuotedText;
     let useWeb = textToSend === undefined && webAvailable && webCheckEnabled === true && !pageContextEnabled;
 
     // 如果输入框没有新文字，但队列中有排队项，直接取队首
@@ -2506,6 +2535,7 @@ export default function SidePanelApp() {
       targetImages = head.images;
       targetContext = head.selectionContext;
       queuedId = head.id;
+      typed = !!head.typed;
       useWeb = head.webCheck === true;
     }
 
@@ -2533,7 +2563,7 @@ export default function SidePanelApp() {
       targetText,
       targetImages,
       targetContext,
-      { allowDuringManualDispatch: true, webCheck: useWeb }
+      { allowDuringManualDispatch: true, webCheck: useWeb, typed }
     );
     if (!accepted) return;
     queueBlockedSessionIdRef.current = null;
@@ -2586,7 +2616,7 @@ export default function SidePanelApp() {
       target.text,
       target.images,
       target.selectionContext,
-      { allowDuringManualDispatch: true, webCheck: target.webCheck }
+      { allowDuringManualDispatch: true, webCheck: target.webCheck, typed: target.typed }
     );
     if (accepted) {
       setPromptQueue((prev) => prev.filter((p) => p.id !== id));
@@ -2806,6 +2836,8 @@ export default function SidePanelApp() {
         sessionId: currentSession.id,
         messages: messagesPayload,
         thinkingEnabled,
+        memoryInput: !isWebReadingMessage && !oldUserMsg.groundedGoalMeta && !oldUserMsg.conversationRecapMeta &&
+          !pageContextEnabled && !requestSettingsRef.current.prismMode ? { typed: !updatedUserMsg.selectionContext } : undefined,
         ...automaticGenUiParams(currentRequestId, assistantMessageId, nextMessages.slice(0, -1), messagesPayload,
           !isWebReadingMessage && !oldUserMsg.groundedGoalMeta && !oldUserMsg.conversationRecapMeta && !requestSettingsRef.current.prismMode),
       })) as WebReadingResponse;
@@ -3140,6 +3172,12 @@ export default function SidePanelApp() {
           refinementMeta || groundedGoalMeta || conversationRecapMeta
             ? true
             : bypassJargonVault,
+        memoryInput: !replayPrompt && !groundedGoalMeta && !conversationRecapMeta && !pageContextEnabled
+          ? (refinementMeta ? {
+              mode: refinementMeta.mode,
+              subject: historyMessages.find(m => m.id === refinementMeta.sourceUserMessageId)?.content,
+              focus: refinementMeta.targetExcerpt,
+            } : {}) : undefined,
         ...automaticGenUiParams(currentRequestId, assistantMessageId, historyMessages, messagesPayload,
           !replayPrompt && !groundedGoalMeta && !conversationRecapMeta && !(refinementMeta ? false : requestSettingsRef.current.prismMode)),
       })) as WebReadingResponse;
@@ -4432,7 +4470,7 @@ export default function SidePanelApp() {
                             <div className="error-message">
                               <Tips theme="outline" size="14" />
                               <span>
-                                {message.errorMessage ||
+                                {precedingMessage?.refinementMeta ? "讲解没生成，重试" : message.errorMessage ||
                                   "生成出现错误，请重试"}
                               </span>
                             </div>
@@ -4461,10 +4499,22 @@ export default function SidePanelApp() {
                       </>
                     )}
 
+                    {message.status === "completed" && memoryTurns[message.id] && precedingMessage?.role === "user" &&
+                      (!memoryTurns[message.id].suggestion || messageIndex === activeSession.messages.length - 1) && (
+                      <MemoryArea>
+                        <MemoryControls turn={memoryTurns[message.id]} retry={() => {
+                          if (isStreaming) return;
+                          executeSendMessage(precedingMessage.content, undefined, precedingMessage.selectionContext, {
+                            payloadOverride: buildWebReadingHistoryPayload(activeSession.messages.slice(0, messageIndex)),
+                            memoryInput: { skip: true }, bypassJargonVault: true, prismMode: false,
+                          });
+                        }} />
+                      </MemoryArea>
+                    )}
                     {/* 卡片底部操作 */}
                     {message.content && message.role === "assistant" && (
                       <div className="bubble-footer">
-                        <div className="refinement-action-group">
+                        <div className="refinement-action-group" onMouseDown={e => e.preventDefault()}>
                           <button
                             type="button"
                             className="action-link-btn"
@@ -4484,13 +4534,7 @@ export default function SidePanelApp() {
                           </button>
                           {refinementMenuMessageId === message.id && (
                             <div className="refinement-action-menu" role="menu">
-                              {(
-                                [
-                                  ["simpler", "再白一点"],
-                                  ["source-walkthrough", "按原文逐句讲"],
-                                  ["context-example", "换个贴合本文的例子"],
-                                ] as const
-                              ).map(([mode, label]) => (
+                              {(Object.keys(REFINEMENT_LABELS) as ExplanationRefinementMode[]).map(mode => (
                                 <button
                                   key={mode}
                                   type="button"
@@ -4500,7 +4544,7 @@ export default function SidePanelApp() {
                                     handleExplanationRefinement(message, mode);
                                   }}
                                 >
-                                  {label}
+                                  {REFINEMENT_LABELS[mode]}
                                 </button>
                               ))}
                             </div>
@@ -4509,6 +4553,13 @@ export default function SidePanelApp() {
                         {message.resultSource === "jargon-vault" && (
                           <span className="vault-result-badge">
                             来自生词本
+                            <button type="button" className="action-link-btn" disabled={isStreaming}
+                              onClick={() => {
+                                if (precedingMessage?.role === "user") executeSendMessage(precedingMessage.content, undefined, undefined, {
+                                  payloadOverride: buildWebReadingHistoryPayload(activeSession.messages.slice(0, messageIndex)),
+                                  bypassJargonVault: true, prismMode: false,
+                                });
+                              }}>按我的习惯重讲</button>
                           </span>
                         )}
                         <button
@@ -4809,7 +4860,7 @@ export default function SidePanelApp() {
                   url={pendingSelectionContext?.source?.url}
                   onSend={(jargonReferences) => {
                     if (!executeSendMessage(inputText.trim(), images, pendingSelectionContext, {
-                      jargonReferences,
+                      jargonReferences, typed: !activeQuotedText,
                     })) return false;
                     setInputText("");
                     setActiveQuotedText(null);

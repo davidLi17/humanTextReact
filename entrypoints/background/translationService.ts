@@ -2,6 +2,8 @@ import {
   canUseDeepSeekWeb, prepareDeepSeekWebText, DEEPSEEK_WEB_INSTRUCTION,
   newWebEvidence, collectWebEvidence, formatWebEvidence,
 } from "../shared/deepSeekWeb";
+import { prepareMemoryTurn } from "./explanationMemoryStore";
+import { memoryPrompt, type MemoryInput, type MemoryTurn } from "../shared/explanationMemory";
 import { formatJargonReferences } from "@/entrypoints/shared/contextualJargon";
 import {
   DEFAULT_SETTINGS,
@@ -104,6 +106,7 @@ export interface ChatRoleMessage {
 }
 
 export interface TranslationParams {
+  memoryInput?: MemoryInput;
   text?: string;
   messages?: ChatRoleMessage[];
   images?: ImageContent[];
@@ -553,6 +556,28 @@ export class TranslationService {
         jargonReferences: genUiMode ? undefined : params.jargonReferences,
       });
 
+      // Only ordinary sidepanel sends opt in. Page reads, recaps and progress use other dispatch paths.
+      const lastUser = chatMessages?.findLast(m => m.role === "user");
+      const question = lastUser?.content ?? text;
+      const ordinary = (target.kind === "tab" || (target.kind === "sidepanel" && params.memoryInput)) &&
+        !webEnabled && !genUiMode && !params.progressDraftPreview && !(params.prismMode ?? config.prismModeEnabled) &&
+        !images.length && !lastUser?.images?.length && typeof question === "string";
+      const memoryTurn = ordinary ? await prepareMemoryTurn(
+        params.memoryInput ?? {}, question,
+        normalizeSelectionContext(lastUser?.selectionContext ?? params.selectionContext)?.paragraph
+      ) : undefined;
+      if (!RequestManager.isActiveRequest(requestId)) return;
+      if (memoryTurn) {
+        const preference = params.memoryInput?.typed && typeof question === "string" && /^以后/.test(question)
+          ? "如果用户提出以后的讲解方式，本轮就按要求直接举例讲解。长期保存由用户在界面确认，不要声称已保存。"
+          : memoryPrompt(memoryTurn.used);
+        if (preference) {
+          const system = messagesPayload.find(m => m.role === "system" && typeof m.content === "string");
+          if (system) system.content += "\n\n" + preference;
+          else messagesPayload.unshift({ role: "system", content: preference });
+        }
+      }
+
       if (genUiMode) messagesPayload[0] = { role: "system", content: GENUI_SYSTEM_PROMPT };
       // Use the device clock at request time, rather than a build date or stale history.
       if (!genUiMode && (target.kind === "popup" || target.kind === "tab")) {
@@ -891,7 +916,8 @@ export class TranslationService {
                     }
                   : {}),
               }
-            : undefined
+            : undefined,
+        memoryTurn
       );
       if (!finalDelivered) {
         RequestManager.cleanupRequest(requestId);
@@ -1150,7 +1176,8 @@ export class TranslationService {
       assistantMessageId: string;
       genUiPending?: boolean;
       genUiWarning?: string;
-    }
+    },
+    memoryTurn?: MemoryTurn
   ): Promise<boolean> {
     const { requestId, target } = requestContext;
     if (!RequestManager.isActiveRequest(requestId)) {
@@ -1176,6 +1203,7 @@ export class TranslationService {
       done,
       ...(resultSource ? { resultSource } : {}),
       ...generated,
+      ...(memoryTurn ? { memoryTurn } : {}),
     };
 
     if (done) {

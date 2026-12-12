@@ -386,6 +386,9 @@ export const POPUP_STYLES = /*css*/ `
     margin: 12px 0;
   }
 
+  .translator-popup .translator-feedback { color: #273449; }
+  .translator-popup[data-theme="dark"] .translator-feedback { color: #e5e7eb; }
+
   .translator-popup .translator-translated-text {
     color: #1a1a1a;
     line-height: 1.6;
