@@ -1,43 +1,38 @@
-// 变量定义
-@primary-color: #646cff;
-@primary-hover: #535bf2;
-@primary-hover-light: #747bff;
-
-@bg-dark: #242424;
-@bg-light: #ffffff;
-@bg-button-dark: #1a1a1a;
-@bg-button-light: #f9f9f9;
-
-@text-dark: rgba(255, 255, 255, 0.87);
-@text-light: #213547;
-
-// 混合宏
-.transition(@property: all, @duration: 0.25s) {
-  transition: @property @duration;
-}
-
-.button-base() {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  cursor: pointer;
-  .transition(border-color);
-}
-
-// 样式定义
 :root {
   --ht-font-scale: 1;
+  --ht-ui-page: #FFFFFF;
+  --ht-ui-subtle: #FAFAFA;
+  --ht-ui-card: #FFFFFF;
+  --ht-ui-menu: #FFFFFF;
+  --ht-ui-border: #E9E9E9;
+  --ht-ui-border-hover: #DEDEDE;
+  --ht-ui-border-strong: #CFCFCF;
+  --ht-ui-divider: rgba(22, 22, 22, .05);
+  --ht-ui-text: #161616;
+  --ht-ui-secondary: #70696B;
+  --ht-ui-muted: #91888B;
+  --ht-ui-placeholder: #B2ACAE;
+  --ht-ui-accent: #B45435;
+  --ht-ui-accent-hover: #9A4529;
+  --ht-ui-selected: #F6DED7;
+  --ht-ui-action: #A35035;
+  --ht-ui-action-hover: #8A3F27;
+  --ht-ui-hover: #F4F4F4;
+  --ht-ui-focus: rgba(20, 20, 19, .45);
+  --ht-ui-inline-code: rgba(6, 6, 6, .05);
+  --ht-ui-code: #FAFAFA;
+  --ht-ui-danger: #C0392B;
+  --ht-ui-success: #3F7D58;
+  --ht-ui-shadow: 0 4px 18px rgba(20, 20, 19, .10), 0 1px 3px rgba(20, 20, 19, .05);
+
   font-size: calc(16px * var(--ht-font-scale));
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   line-height: 1.5;
   font-weight: 400;
-
   color-scheme: light;
-  color: @text-light;
-  background-color: @bg-light;
+  color: var(--ht-ui-text);
+  background-color: var(--ht-ui-page);
+  accent-color: var(--ht-ui-accent);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -46,14 +41,52 @@
   -webkit-text-size-adjust: 100%;
 }
 
+.dark-theme() {
+  color-scheme: dark;
+  --ht-ui-page: #191919;
+  --ht-ui-subtle: #1F1F1F;
+  --ht-ui-card: #232323;
+  --ht-ui-menu: #282828;
+  --ht-ui-border: rgba(255, 255, 255, .09);
+  --ht-ui-border-hover: rgba(255, 255, 255, .18);
+  --ht-ui-border-strong: rgba(255, 255, 255, .30);
+  --ht-ui-divider: rgba(255, 255, 255, .06);
+  --ht-ui-text: #FDFDFD;
+  --ht-ui-secondary: #BEB6B8;
+  --ht-ui-muted: #9C9395;
+  --ht-ui-placeholder: #776F71;
+  --ht-ui-accent-hover: #C46343;
+  --ht-ui-selected: #48261B;
+  --ht-ui-action: #EAA088;
+  --ht-ui-action-hover: #FFBEA6;
+  --ht-ui-hover: #323232;
+  --ht-ui-focus: rgba(250, 249, 245, .60);
+  --ht-ui-inline-code: rgba(255, 255, 255, .05);
+  --ht-ui-code: #212121;
+  --ht-ui-danger: #FF998E;
+  --ht-ui-success: #7CC79A;
+  --ht-ui-shadow: 0 4px 16px rgba(0, 0, 0, .30), 0 1px 3px rgba(0, 0, 0, .14);
+}
+
+// 加载设置前跟随系统，加载后仅由 data-theme 控制。
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { .dark-theme(); }
+}
+
+:root[data-theme="dark"] { .dark-theme(); }
+
+::selection {
+  background: var(--ht-ui-selected);
+  color: var(--ht-ui-text);
+}
+
 a {
   font-weight: 500;
-  color: @primary-color;
+  color: var(--ht-ui-action);
   text-decoration: inherit;
-  
-  &:hover {
-    color: @primary-hover;
-  }
+  transition: color 120ms ease;
+
+  &:hover { color: var(--ht-ui-action-hover); }
 }
 
 h1 {
@@ -62,48 +95,28 @@ h1 {
 }
 
 button {
-  .button-base();
-  background-color: @bg-button-light;
+  border-radius: 8px;
+  border: 1px solid var(--ht-ui-border);
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  color: var(--ht-ui-text);
+  background: var(--ht-ui-card);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 
   &:hover {
-    border-color: @primary-color;
-  }
-
-  &:focus,
-  &:focus-visible {
-    outline: 4px auto -webkit-focus-ring-color;
+    border-color: var(--ht-ui-border-hover);
   }
 }
 
-// JavaScript 加载设置前使用系统主题，加载后由 data-theme 明确控制。
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    color-scheme: dark;
-    color: @text-dark;
-    background-color: @bg-dark;
-  }
-
-  :root:not([data-theme]) button {
-    background-color: @bg-button-dark;
-  }
+:where(button, a, input[type="checkbox"]):focus-visible {
+  outline: 2px solid var(--ht-ui-focus);
+  outline-offset: 2px;
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  color: @text-dark;
-  background-color: @bg-dark;
-
-  button {
-    background-color: @bg-button-dark;
-  }
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-  color: @text-light;
-  background-color: @bg-light;
-
-  a:hover {
-    color: @primary-hover-light;
-  }
+@keyframes ht-menu-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

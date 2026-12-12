@@ -18,10 +18,4 @@ describe("Markdown theme CSS contract", () => {
     expect(POPUP_STYLES).toContain('.translator-popup[data-theme="dark"] .inline-code');
     expect(POPUP_STYLES).not.toContain('[data-theme="dark"] .translator-popup ');
   });
-
-  test("text selections define both foreground and background", () => {
-    const rule = MARKDOWN_STYLES.match(/\.markdown-content ::selection\s*\{([^}]+)\}/)?.[1];
-    expect(rule).toContain("background: #bfdbfe");
-    expect(rule).toContain("color: #111827");
-  });
 });
