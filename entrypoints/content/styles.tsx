@@ -432,6 +432,8 @@ export const POPUP_STYLES = /*css*/ `
     margin: 12px 0;
   }
 
+  .translator-popup .translator-feedback { color: var(--ht-text); }
+
   .translator-popup .translator-translated-text {
     color: var(--ht-text);
     line-height: 1.6;
@@ -659,6 +661,31 @@ export const POPUP_STYLES = /*css*/ `
   .translator-action-bar * {
     box-sizing: border-box;
   }
+
+  .translator-action-bar { max-width: calc(100vw - 16px); }
+  .translator-general-actions { flex-wrap: wrap; }
+  .translator-preset-btn { max-width: 8em; overflow: hidden; text-overflow: ellipsis; }
+  .translator-presets-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    flex-direction: column;
+    gap: 3px;
+    padding: 4px;
+    min-width: 110px;
+    max-width: calc(100vw - 16px);
+    max-height: min(40vh, 320px);
+    overflow-y: auto;
+    border-radius: 8px;
+    background: var(--ht-overlay);
+    box-shadow: var(--ht-shadow);
+    border: 1px solid var(--ht-line);
+  }
+  .translator-action-bar[data-placement="top"] .translator-presets-menu {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
+  .translator-presets-menu .translator-preset-btn { max-width: 20em; text-align: left; }
 
   .translator-onboarding-hint {
     display: flex;

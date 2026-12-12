@@ -106,6 +106,7 @@ const sessionsFixture = [
 ];
 
 const settingsFixture = {
+  selectionPresets: DEFAULT_SETTINGS.selectionPresets,
   baseUrl: "https://api.example.com/v1/chat/completions",
   model: "test-model",
   temperature: 0.3,

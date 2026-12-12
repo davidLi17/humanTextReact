@@ -1,3 +1,6 @@
+import { mountFeedback } from "./PopupFeedback";
+import type { MemoryInput } from "../shared/explanationMemory";
+import { buildExplanationRefinementPrompt } from "../shared/explanationRefinement";
 import { wordAnchorFromSelection, wordPage } from "../shared/webWordMarks";
 import { extractSelectionContext } from "./selectionContextExtractor";
 import { sidepanelPendingKey } from "../shared/sidepanelUtils";
@@ -88,6 +91,7 @@ export class PopupManager {
   private themeMode: ThemeMode = THEME_MODES.SYSTEM;
   // 当前弹窗对应的划词原文，用于失败后重试
   private lastSelectionText = "";
+  private lastPromptTemplate: string | undefined;
   private lastSelectionContext: SelectionContext | undefined;
   private immutableSelectionContext: SelectionContext | undefined;
   private immutableFallbackSourceUrl: string | undefined;
@@ -95,6 +99,10 @@ export class PopupManager {
   private jargonSaveInProgress = false;
   // 三棱镜状态
   private currentPrismTab: PrismTabKey = "vernacular";
+  private feedback?: ReturnType<typeof mountFeedback>;
+  private lastAnswer?: TranslationRequest;
+  private previousAnswer?: TranslationRequest;
+  private pendingFeedback?: MemoryInput;
   private lastRawContent = "";
   private lastPrismResult: PrismParsedResult | null = null;
   private copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
@@ -153,7 +161,8 @@ export class PopupManager {
     allowLegacyMessages = false,
     selectionContext?: SelectionContext,
     deferTranslation = false,
-    customPosition?: { left: number; top: number }
+    customPosition?: { left: number; top: number },
+    promptTemplate?: string
   ): HTMLElement {
     logger.log("显示弹窗", {
       requestId,
@@ -208,6 +217,7 @@ export class PopupManager {
     this.allowLegacyMessages = allowLegacyMessages;
     this.requestFinished = false;
     this.lastSelectionText = selection;
+    this.lastPromptTemplate = promptTemplate;
     this.lastSelectionContext = immutableSelectionContext;
     this.immutableSelectionContext = immutableSelectionContext;
     this.wordAnchor = wordAnchorFromSelection(immutableSelectionContext ?? extractSelectionContext(document, window, selection));
@@ -291,10 +301,12 @@ export class PopupManager {
       return false;
     }
 
+    // Keep the original answer available until a replacement is complete.
+    if (this.pendingFeedback && !request.done && !request.error) return true;
     // 处理翻译错误或更新翻译结果
     if (request.error) {
       logger.log("❌ [PopupManager] 处理翻译错误");
-      if (request.content || request.reasoningContent) {
+      if (!this.pendingFeedback && (request.content || request.reasoningContent)) {
         this.handleTranslationUpdate(
           { ...request, done: false },
           elements
@@ -315,6 +327,9 @@ export class PopupManager {
 
   // 移除当前弹窗方法
   public removeCurrentPopup() {
+    this.feedback?.destroy();
+    this.feedback = undefined;
+    this.lastAnswer = this.previousAnswer = this.pendingFeedback = undefined;
     if (this.currentPopup) {
       // 保存当前弹窗状态
       this.savePopupState(this.currentPopup);
@@ -479,6 +494,7 @@ export class PopupManager {
             <button type="button" class="translator-prism-tab" data-tab="raw" title="查看三合一完整 Markdown 输出">全文</button>
           </div>
           <div class="translator-translated-text"></div>
+          <div class="translator-feedback" data-no-drag="true"></div>
           <div
             class="translator-result-meta"
             style="display: none; margin-top: 10px; align-items: center; justify-content: space-between; gap: 10px;"
@@ -495,7 +511,7 @@ export class PopupManager {
               title="跳过生词本并重新生成"
               style="padding: 4px 10px; font-size: calc(12px * var(--ht-font-scale, 1)); cursor: pointer;"
             >
-              重新生成
+              按我的习惯重讲
             </button>
           </div>
           <div class="translator-loading">
@@ -699,7 +715,7 @@ export class PopupManager {
       .querySelector(".translator-retry-btn")
       ?.addEventListener("click", (event) => {
         event.preventDefault();
-        void this.retryTranslation(false);
+        void this.retryTranslation(!!this.pendingFeedback, this.pendingFeedback);
       });
 
     // 生词本命中后的明确重新生成：跳过本地复用并调用模型。
@@ -707,7 +723,7 @@ export class PopupManager {
       .querySelector(".translator-regenerate-btn")
       ?.addEventListener("click", (event) => {
         event.preventDefault();
-        void this.retryTranslation(true);
+        void this.retryTranslation(true, {});
       });
 
     popup
@@ -1267,29 +1283,30 @@ export class PopupManager {
   }
 
   // 失败后使用上次的划词内容重新发起完整翻译流程
-  private async retryTranslation(bypassJargonVault = false) {
+  private async retryTranslation(bypassJargonVault = false, feedback?: MemoryInput) {
     if (!this.currentPopup || !this.requestFinished) return; // 翻译进行中不允许重试
 
     const text = this.lastSelectionText?.trim();
     if (!text) return;
     const popup = this.currentPopup;
     const selectionContext = this.lastSelectionContext;
+    const promptTemplate = this.lastPromptTemplate;
 
     const requestId = createRequestId();
     this.currentRequestId = requestId;
     this.requestFinished = false;
     this.userHasScrolled = false;
 
-    // 清空上一次的结果，回到加载中状态
+    this.pendingFeedback = feedback;
     const elements = this.getPopupElements();
-    if (elements.translatedTextEl) elements.translatedTextEl.innerHTML = "";
+    if (!feedback && elements.translatedTextEl) elements.translatedTextEl.innerHTML = "";
     if (elements.reasoningTextEl) elements.reasoningTextEl.innerHTML = "";
     if (elements.reasoningSectionEl) {
       elements.reasoningSectionEl.style.display = "none";
     }
     if (elements.loadingEl) elements.loadingEl.style.display = "";
     if (elements.resultMetaEl) elements.resultMetaEl.style.display = "none";
-    this.updateStatusRow(elements, "正在翻译...", {
+    this.updateStatusRow(elements, feedback ? "正在重新讲解…" : "正在翻译...", {
       showStop: true,
       showRetry: false,
     });
@@ -1314,7 +1331,19 @@ export class PopupManager {
         text,
         selectionContext,
         thinkingEnabled: settings.thinkingEnabled ?? false,
-        bypassJargonVault,
+        bypassJargonVault: bypassJargonVault || Boolean(promptTemplate),
+        memoryInput: feedback ? { ...feedback, subject: text } : undefined,
+        ...(feedback?.mode ? { messages: [
+          { role: "user", content: text, selectionContext },
+          { role: "assistant", content: this.lastRawContent },
+          { role: "user", content: buildExplanationRefinementPrompt({
+            version: 1, mode: feedback.mode,
+            targetAssistantMessageId: this.lastAnswer?.requestId || requestId,
+            targetExcerpt: feedback.focus || this.lastRawContent,
+          }) },
+        ], selectionContext: undefined } : {}),
+        prismMode: settings.prismModeEnabled ?? false,
+        ...(promptTemplate ? { promptTemplate, prismMode: false } : {}),
       });
 
       // 后台前置校验失败（如缺少 API Key）时同步展示错误
@@ -1409,7 +1438,7 @@ export class PopupManager {
   private handleTranslationError(error: string) {
     logger.log("翻译发生错误:", error);
     // 根据错误类型显示不同的错误信息
-    const message = formatPopupTranslationError(error);
+    const message = this.pendingFeedback ? "讲解没生成，重试" : formatPopupTranslationError(error);
 
     const elements = this.getPopupElements();
     if (!elements.loadingEl) return;
@@ -1512,6 +1541,24 @@ export class PopupManager {
     if (request.done) {
       logger.log("翻译完成");
       elements.loadingEl.style.display = "none";
+      this.previousAnswer = this.pendingFeedback ? this.lastAnswer : undefined;
+      this.pendingFeedback = undefined;
+      this.lastAnswer = request;
+      const host = this.currentPopup?.querySelector<HTMLElement>(".translator-feedback");
+      if (host && (request.memoryTurn || request.resultSource) && !this.lastPrismResult?.isPrism) {
+        this.feedback ??= mountFeedback(host);
+        this.feedback.render({
+          answer: elements.translatedTextEl,
+          turn: request.memoryTurn,
+          retry: input => {
+            if (this.lastAnswer === request) void this.retryTranslation(true, input);
+          },
+          back: this.previousAnswer ? () => {
+            if (!this.requestFinished || !this.previousAnswer) return;
+            this.handleTranslationUpdate(this.previousAnswer, this.getPopupElements());
+          } : undefined,
+        }, request.requestId);
+      }
     }
 
     this.setVaultAvailability(

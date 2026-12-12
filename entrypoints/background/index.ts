@@ -1,3 +1,4 @@
+import { registerPilot } from "pilot-bg";
 import {migrateLegacyImages} from "../shared/imageStore";
 import { watchOnboardingCompletion } from "../shared/onboarding";
 // 统一导出所有背景脚本模块
@@ -27,8 +28,11 @@ import { ContextMenuManager } from "./contextMenuManager";
 import { MessageHandler } from "./messageHandler";
 import { RequestManager } from "./requestManager";
 import { ShortcutManager } from "./shortcutManager";
+import { registerBridge } from "pilot-bridge";
 
 export default defineBackground(() => {
+  registerBridge();
+  registerPilot();
   // Persist first use even when the guide is no longer mounted in any view.
   watchOnboardingCompletion(() => {});
   void migrateLegacyImages().catch(error => backgroundLogger.error("迁移旧截图失败，原会话仍保留", error));

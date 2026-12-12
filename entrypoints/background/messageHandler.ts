@@ -1,3 +1,5 @@
+import { handleMemoryCommand } from "./explanationMemoryStore";
+import { pilotEnabled, routePilot } from "pilot-bg";
 import { listWebWordMarks, lookupWebWordMark, openWebWordMark, removeWebWordMark, saveAnchoredWord } from "./webWordMarks";
 import { WEB_WORD_LIST, WEB_WORD_LOOKUP, WEB_WORD_OPEN, WEB_WORD_REMOVE } from "../shared/webWordMarks";
 import { normalizeProgressDraftSource, PROGRESS_DRAFT_SYSTEM_PROMPT } from "../shared/progressDraft";
@@ -67,6 +69,7 @@ export class MessageHandler {
    */
   private static handlers: Record<string, MessageHandlerFn> = {
     captureElement,
+    explanationMemory: handleMemoryCommand,
     [WEB_WORD_LIST]: listWebWordMarks,
     [WEB_WORD_OPEN]: openWebWordMark,
     [WEB_WORD_LOOKUP]: lookupWebWordMark,
@@ -174,7 +177,13 @@ export class MessageHandler {
         // 构建翻译参数，支持新的多模态格式与多轮消息格式
         const translationParams = {
           text: request.text,
+          memoryInput: request.memoryInput,
           messages: request.messages,
+          ...(pilotEnabled && request.pilotEnabled === true && responseMode === "text" &&
+            typeof request.requestId === "string" && request.requestId.trim() &&
+            !selectionContext && !jargonReferences && !request.bypassJargonVault &&
+            isVerifiedGenUiSender(request, sender, browser.runtime)
+            ? { pilot: { route: routePilot, senderUrl: sender.url! } } : {}),
           webCheck,
           images: request.images || [],
           thinkingEnabled,

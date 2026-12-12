@@ -117,6 +117,11 @@ test("shared request path: popup, sidepanel, opt-in selection, evidence and expl
     expect(calls.at(-1).body.messages.at(-1).content).toBe("只选这几个字");
     expect(selected.content).toContain("本次未调用联网工具");
 
+    await run(tab, { text: "只选这几个字", promptTemplate: "用生活中的例子说明", bypassJargonVault: true });
+    expect(calls.at(-1).body.tools).toEqual([{ type: "deepseek_web_search" }]);
+    expect(calls.at(-1).body.messages[0].content).toContain("用生活中的例子说明");
+    expect(calls.at(-1).body.messages.at(-1).content).toBe("只选这几个字");
+
     settings = { ...official, model: "kimi" };
     const beforeDenied = calls.length;
     const denied = await run(POPUP_TRANSLATION_TARGET, { text: "只解释", webCheck: true });

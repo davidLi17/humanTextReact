@@ -7,6 +7,7 @@ import {
   ThemeMode,
 } from "@/entrypoints/shared/constants";
 import { initializeLogger, optionsLogger } from "@/entrypoints/shared/logger";
+import { PilotSettings } from "./PilotSettings";
 import {
   DIAGNOSTIC_STATE_KEY,
   isDiagnosticSessionActive,
@@ -60,8 +61,11 @@ import { API_HINTS, API_PLATFORM_HINTS, MODEL_HINTS, QUICK_SETUP_APIS, QUICK_SET
 import "./Options.less";
 import SelectionContextHelp from "./SelectionContextHelp";
 import ChatGptWidthControl from "./ChatGptWidthControl";
+import SelectionPresetsControl from "./SelectionPresetsControl";
+import type { SelectionPreset } from "../shared/selectionPresets";
 
 interface Settings {
+  selectionPresets: SelectionPreset[];
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -78,10 +82,13 @@ interface Settings {
   fontScalePercent: number;
 }
 
+import { MemorySettings } from "../shared/ExplanationMemoryControls";
+
 export type TabCategory =
   | "all"
   | "api"
   | "interaction"
+  | "memory"
   | "appearance"
   | "diagnostics";
 
@@ -115,6 +122,7 @@ const TABS: TabItem[] = [
   { id: "all", label: "全部展开", icon: AllApplication },
   { id: "api", label: "API 与模型", icon: Api },
   { id: "interaction", label: "划词与交互", icon: SettingTwo },
+  { id: "memory", label: "讲解记忆", icon: SettingTwo },
   { id: "appearance", label: "外观显示", icon: Platte },
   { id: "diagnostics", label: "备份与诊断", icon: Protect },
 ];
@@ -1141,6 +1149,8 @@ function Options() {
         {/* 交互偏好卡片 */}
         {showInteractionSection && (
           <>
+            {import.meta.env.PILOT_PERSONAL && <PilotSettings />}
+
             <section className="settings-section" data-category="interaction">
               <div className="section-header">
                 <h2>交互偏好设置</h2>
@@ -1167,6 +1177,9 @@ function Options() {
                   开启后将折叠展示 AI 的推理思考链，清晰了解黑话翻译背后的拆解逻辑。
                 </div>
               </div>
+
+              <SelectionPresetsControl presets={settings.selectionPresets}
+                onChange={selectionPresets => patchInputs({ selectionPresets })} />
 
               <div className="setting-item">
                 <label htmlFor="genUiEnabled">自动交互讲解</label>
@@ -1369,6 +1382,8 @@ function Options() {
           </section>
         )}
 
+        {(activeTab === "all" || activeTab === "memory") && <MemorySettings />}
+
         {/* 备份与诊断卡片 */}
         {showDiagnosticsSection && (
           <>
@@ -1479,7 +1494,7 @@ function Options() {
 
               <div className="setting-hint" style={{ marginBottom: "16px" }}>
                 将翻译历史、生词本、侧边栏会话与用户设置聚合导出为一个 JSON
-                文件，换机或重装扩展时可一键恢复。备份绝不包含 API Key。
+                文件，换机或重装扩展时可一键恢复。备份不包含 API Key 和讲解记忆。
               </div>
 
               <div className="diagnostic-actions">

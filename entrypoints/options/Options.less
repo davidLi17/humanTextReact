@@ -1122,3 +1122,14 @@ a { color: var(--ht-link); }
   h3, p { margin: 0; }
   .chip:disabled { cursor: default; opacity: 0.75; }
 }
+.selection-presets-control {
+  fieldset {
+    min-width: 0;
+    margin: 12px 0;
+    padding: 12px;
+    border: 1px solid var(--ht-line);
+    border-radius: 8px;
+  }
+  input, textarea { width: 100%; box-sizing: border-box; margin: 6px 0 12px; }
+  .selection-preset-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+}

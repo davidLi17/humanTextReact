@@ -1,7 +1,10 @@
+import { pilotEnabled, type routePilot } from "pilot-bg";
 import {
   canUseDeepSeekWeb, prepareDeepSeekWebText, DEEPSEEK_WEB_INSTRUCTION,
   newWebEvidence, collectWebEvidence, formatWebEvidence,
 } from "../shared/deepSeekWeb";
+import { prepareMemoryTurn } from "./explanationMemoryStore";
+import { memoryPrompt, type MemoryInput, type MemoryTurn } from "../shared/explanationMemory";
 import { formatJargonReferences } from "@/entrypoints/shared/contextualJargon";
 import {
   DEFAULT_SETTINGS,
@@ -104,6 +107,8 @@ export interface ChatRoleMessage {
 }
 
 export interface TranslationParams {
+  memoryInput?: MemoryInput;
+  pilot?: { route: typeof routePilot; senderUrl: string };
   text?: string;
   messages?: ChatRoleMessage[];
   images?: ImageContent[];
@@ -401,7 +406,7 @@ export class TranslationService {
   private static async deliverLocalResult(
     original: string,
     content: string,
-    resultSource: TranslationResultSource,
+    resultSource: TranslationResultSource | undefined,
     requestContext: RequestContext
   ): Promise<string | void> {
     const { requestId, controller } = requestContext;
@@ -427,7 +432,7 @@ export class TranslationService {
       resultSource
     )
       .catch((error) =>
-        logger.error("保存本地生词本结果历史失败:", error)
+        logger.error(resultSource ? "保存本地生词本结果历史失败:" : "保存操作结果历史失败:", error)
       );
     return content;
   }
@@ -525,6 +530,20 @@ export class TranslationService {
         }
       }
 
+      if (pilotEnabled && params.pilot && target.kind === "sidepanel" && target.sessionId) {
+        const task = await timeoutGuard.run(params.pilot.route({
+          requestId, sessionId: target.sessionId, text, messages: chatMessages,
+          senderUrl: params.pilot.senderUrl, signal: controller.signal,
+          // Keep the queue occupied while the browser loop handles its own timeouts.
+          onStart: () => timeoutGuard.completeStream(),
+        }));
+        if (!RequestManager.isActiveRequest(requestId)) return;
+        if (task) {
+          localResultSelected = true;
+          return await this.deliverLocalResult(task.prompt, task.summary, undefined, requestContext);
+        }
+      }
+
       const config = webSettings ?? await timeoutGuard.run(SettingsUtils.getSettings());
       const apiKey = webEnabled ? config.apiKey : (params.apiKey || config.apiKey);
       if (!SettingsUtils.isApiKeyConfigured(apiKey)) {
@@ -532,7 +551,7 @@ export class TranslationService {
       }
 
       const promptTemplate =
-        (webEnabled ? undefined : params.promptTemplate) ||
+        params.promptTemplate ||
         config.promptTemplate ||
         DEFAULT_SETTINGS.promptTemplate;
 
@@ -552,6 +571,26 @@ export class TranslationService {
         selectionContext: params.selectionContext,
         jargonReferences: genUiMode ? undefined : params.jargonReferences,
       });
+
+      // Only ordinary sidepanel sends opt in. Page reads, recaps and progress use other dispatch paths.
+      const lastUser = chatMessages?.findLast(m => m.role === "user");
+      const question = lastUser?.content ?? text;
+      const ordinary = (target.kind === "tab" || (target.kind === "sidepanel" && params.memoryInput)) &&
+        !webEnabled && !genUiMode && !params.progressDraftPreview && !(params.prismMode ?? config.prismModeEnabled) &&
+        !images.length && !lastUser?.images?.length && typeof question === "string";
+      const memoryTurn = ordinary ? await prepareMemoryTurn(
+        params.memoryInput ?? {}, question,
+        normalizeSelectionContext(lastUser?.selectionContext ?? params.selectionContext)?.paragraph
+      ) : undefined;
+      if (!RequestManager.isActiveRequest(requestId)) return;
+      if (memoryTurn) {
+        const preference = memoryPrompt(memoryTurn.used);
+        if (preference) {
+          const system = messagesPayload.find(m => m.role === "system" && typeof m.content === "string");
+          if (system) system.content += "\n\n" + preference;
+          else messagesPayload.unshift({ role: "system", content: preference });
+        }
+      }
 
       if (genUiMode) messagesPayload[0] = { role: "system", content: GENUI_SYSTEM_PROMPT };
       // Use the device clock at request time, rather than a build date or stale history.
@@ -891,7 +930,8 @@ export class TranslationService {
                     }
                   : {}),
               }
-            : undefined
+            : undefined,
+        memoryTurn
       );
       if (!finalDelivered) {
         RequestManager.cleanupRequest(requestId);
@@ -1150,7 +1190,8 @@ export class TranslationService {
       assistantMessageId: string;
       genUiPending?: boolean;
       genUiWarning?: string;
-    }
+    },
+    memoryTurn?: MemoryTurn
   ): Promise<boolean> {
     const { requestId, target } = requestContext;
     if (!RequestManager.isActiveRequest(requestId)) {
@@ -1176,6 +1217,7 @@ export class TranslationService {
       done,
       ...(resultSource ? { resultSource } : {}),
       ...generated,
+      ...(memoryTurn ? { memoryTurn } : {}),
     };
 
     if (done) {

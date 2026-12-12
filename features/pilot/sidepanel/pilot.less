@@ -1,0 +1,84 @@
+.input-controls-bar:has(.pilot-toggle) {
+  flex-wrap: wrap;
+  gap: 4px;
+
+  .input-tip-left { flex-wrap: wrap; }
+  .input-actions-right { margin-left: auto; }
+}
+
+.pilot-inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: calc(12px * var(--ht-font-scale, 1));
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+
+  button {
+    cursor: pointer;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    border: 0;
+    padding: 0;
+    &:hover { background: var(--color-bg-hover); }
+  }
+
+  .pilot-heading, .plan-header, .plan-header-left, .plan-item,
+  .tool-card-head, .tool-head-right, .tool-duration {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pilot-heading strong, .tool-head-main, .plan-header-left {
+    min-width: 0;
+    flex: 1;
+    text-align: left;
+  }
+
+  .pilot-heading strong, .plan-active-preview {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .plan-card, .tool-card, .pilot-approval {
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .plan-header, .tool-card-head { width: 100%; padding: 7px; }
+  .plan-title, .tool-label, strong { font-weight: 600; color: var(--color-text-primary); }
+  .plan-title { white-space: nowrap; }
+  .plan-bar-track { height: 3px; background: var(--color-border); }
+  .plan-bar-fill { height: 100%; background: var(--color-primary); }
+  .plan-list { margin: 0; padding: 6px 8px; list-style: none; }
+  .plan-item { align-items: baseline; }
+  .plan-step-note { display: block; }
+  .plan-item--in_progress, .tool-card--running .tool-status-icon { color: var(--color-action); }
+  .plan-item--completed, .tool-card--success .tool-status-icon { color: var(--color-success); }
+  .plan-item--failed, .tool-card--error .tool-status-icon, .stop-btn { color: var(--color-error); }
+  .tool-arg-pill { margin-left: 6px; }
+  .tool-duration { gap: 2px; }
+  .tool-detail, .pilot-approval { padding: 8px; }
+  .pilot-approval button, .stop-btn, .copy-button {
+    padding: 3px 8px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    margin-inline-end: 4px;
+  }
+  pre, .markdown-table-wrap { overflow-x: auto; }
+  img { max-width: 100%; }
+  .tool-shot-img { max-height: 110px; display: block; }
+  .pilot-preview {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    &, &:hover { background: rgba(0, 0, 0, .7); }
+    img { max-height: 95vh; }
+  }
+}

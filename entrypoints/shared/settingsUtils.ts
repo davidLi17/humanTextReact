@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, LogLevel, ThemeMode } from "./constants";
 import { createLogger } from "./logger";
 import { resolveRecapPrompt } from "./recapPrompt";
 import { normalizeFontScalePercent } from "./fontScale";
+import { normalizeSelectionPresets, type SelectionPreset } from "./selectionPresets";
 
 const logger = createLogger("shared-settings-utils", "⚙️");
 const FONT_SCALE_STORAGE_KEY = "fontScalePercent";
@@ -11,6 +12,7 @@ const FONT_SCALE_STORAGE_KEY = "fontScalePercent";
  * 用户设置接口
  */
 export interface UserSettings {
+  selectionPresets: SelectionPreset[];
   baseUrl: string;
   model: string;
   temperature: number;
@@ -68,6 +70,7 @@ function normalizeSettings(
   settings: Partial<UserSettings> & { updatedAt?: number }
 ): UserSettings {
   return {
+    selectionPresets: normalizeSelectionPresets(settings.selectionPresets),
     baseUrl: settings.baseUrl ?? DEFAULT_SETTINGS.baseUrl,
     model: settings.model ?? DEFAULT_SETTINGS.model,
     temperature: settings.temperature ?? DEFAULT_SETTINGS.temperature,
