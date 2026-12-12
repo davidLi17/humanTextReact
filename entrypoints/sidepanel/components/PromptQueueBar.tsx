@@ -18,6 +18,7 @@ export interface QueuedPrompt {
   selectionContext?: SelectionContext;
   webCheck?: boolean;
   typed?: boolean;
+  pilotEnabled?: boolean;
   createdAt: number;
 }
 
