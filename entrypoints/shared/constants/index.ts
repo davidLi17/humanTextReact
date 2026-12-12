@@ -162,6 +162,7 @@ export interface PopupState {
  * 翻译请求接口
  */
 export interface TranslationRequest {
+  memoryTurn?: import("../explanationMemory").MemoryTurn;
   action: MessageType;
   requestId?: string;
   text?: string;

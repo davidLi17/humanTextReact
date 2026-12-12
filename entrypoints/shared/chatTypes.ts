@@ -6,7 +6,8 @@ export type ChatRole = "system" | "user" | "assistant";
 export type ExplanationRefinementMode =
   | "simpler"
   | "source-walkthrough"
-  | "context-example";
+  | "context-example"
+  | "known";
 
 export interface ExplanationRefinementMeta {
   version: 1;
