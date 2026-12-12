@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import {
   evaluateVirtualListState,
@@ -9,6 +9,7 @@ import {
 } from "../../entrypoints/content/pageExtractor.ts";
 
 GlobalRegistrator.register();
+afterAll(() => GlobalRegistrator.unregister());
 
 describe("Page Extractor Shadow DOM & Composed Tree Integration", () => {
   beforeEach(() => {

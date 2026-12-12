@@ -8,8 +8,7 @@ import { MESSAGE_TYPES } from "../../../entrypoints/shared/constants";
 import { JARGON_STORAGE_KEY } from "../../../entrypoints/shared/jargonTypes";
 import { createMemoryBrowserStorage, preserveGlobals, setTestGlobal } from "../../helpers/testEnvironment.js";
 
-mock.module("pilot-bg", () => pilot);
-const { MessageHandler } = await import("../../../entrypoints/background/messageHandler");
+import { MessageHandler } from "../../../entrypoints/background/messageHandler";
 const restore = preserveGlobals("browser", "chrome", "fetch");
 const endpoint = "https://api.deepseek.com/v1/chat/completions";
 const tab = { id: 17, title: "表单", url: "https://example.com", windowId: 1, active: true };
