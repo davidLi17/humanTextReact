@@ -7,12 +7,17 @@ import {
 import { extractElementText, PRIVATE_ELEMENTS } from "./elementText";
 import { elementImageBudget, formatImageBytes, imageBytes } from "../shared/elementImages";
 import { contentLogger } from "../shared/logger";
-import { MESSAGE_TYPES } from "../shared/constants";
+import { MESSAGE_TYPES, type ThemeMode } from "../shared/constants";
+import { SettingsUtils } from "../shared/settingsUtils";
+import { applyTheme, watchSystemTheme } from "../shared/theme";
+import { DARK_PALETTE, LIGHT_PALETTE } from "./styles";
 
 // Independent selection-only implementation; no VisBug editing/clipboard handlers are imported.
 export class ElementPicker {
   private host = document.createElement("div");
   private ui = this.host.attachShadow({ mode: "open" });
+  private settingsCleanup: () => void;
+  private systemThemeCleanup?: () => void;
   private active = false;
   private locked: Element | null = null;
   private hovered: Element | null = null;
@@ -63,6 +68,10 @@ export class ElementPicker {
     this.host.style.cssText =
       "position:fixed;inset:0;pointer-events:none;z-index:2147483647";
     document.documentElement.append(this.host);
+    void SettingsUtils.getSettings().then(({ theme }) => {
+      if (!this.destroyed) this.setThemeMode(theme);
+    });
+    this.settingsCleanup = SettingsUtils.onSettingsChanged(({ theme }) => this.setThemeMode(theme));
     document.addEventListener("pointermove", this.move, true);
     document.addEventListener("pointerdown", this.block, true);
     document.addEventListener("mousedown", this.block, true);
@@ -81,6 +90,13 @@ export class ElementPicker {
       attributes: true,
     });
     this.render();
+  }
+  private setThemeMode(mode: ThemeMode) {
+    this.systemThemeCleanup?.();
+    applyTheme(this.host, mode);
+    this.systemThemeCleanup = watchSystemTheme(mode, (theme) => {
+      applyTheme(this.host, mode, theme === "dark");
+    });
   }
   private valid(item: {
     element: Element;
@@ -257,11 +273,95 @@ export class ElementPicker {
     this.ui.replaceChildren();
     const style = document.createElement("style");
     style.textContent = `
-:host{all:initial;--bg:#fff;--surface:#f8fafc;--ink:#1e293b;--muted:#64748b;--line:#e2e8f0;--accent:#6366f1;font:13px/1.5 system-ui,sans-serif;color:var(--ink);color-scheme:light}
-@media(prefers-color-scheme:dark){:host{--bg:#18181b;--surface:#27272a;--ink:#f4f4f5;--muted:#a1a1aa;--line:#3f3f46;--accent:#a5b4fc;color-scheme:dark}}
-*{box-sizing:border-box}button,textarea{font:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:var(--bg);color:var(--ink)}button:hover{background:var(--surface)}button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}button:disabled{opacity:.45;cursor:default}
-.box{position:fixed;border:1px solid rgba(59,130,246,.6);border-radius:3px;pointer-events:none;background:rgba(96,165,250,.08)}.box.focus{background:rgba(96,165,250,.1)}.box.locked{border-color:rgba(37,99,235,.75);background:rgba(96,165,250,.16)}.marked{border-color:transparent;background:transparent}.marked.focus{border:1px solid rgba(59,130,246,.6);background:rgba(96,165,250,.1)}.selection-label{position:fixed;pointer-events:none;padding:3px 7px;border:1px solid rgba(59,130,246,.25);border-radius:5px;background:#eff6ff;color:#1d4ed8;font-size:11px;line-height:18px;white-space:nowrap}@media(prefers-color-scheme:dark){.selection-label{background:#172a46;color:#bfdbfe;border-color:#3b82f655}}.dot{position:fixed;border:2px solid var(--bg);border-radius:50%;background:#6366f1!important;color:white;width:25px;height:25px;pointer-events:auto;padding:0;font-size:11px;font-weight:700;box-shadow:0 2px 6px #0002}
-.menu,.bar,.mark-tip{position:fixed;pointer-events:auto;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #00000018;color:var(--ink)}.bar{right:12px;top:12px;padding:7px 8px 7px 12px;font-size:12px;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px)}.bar button{padding:4px 8px}.menu{width:320px;max-width:calc(100vw - 16px);max-height:calc(100vh - 70px);overflow:auto;padding:14px}.menu-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:650}.menu textarea{display:block;resize:vertical;width:100%;min-height:88px;max-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface);margin-bottom:10px}.menu-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-items:center}.menu-actions button{font-size:12px}.menu-actions .primary{background:#6366f1;color:#fff;border-color:#6366f1;grid-column:2;grid-row:3}.menu-actions .cancel{grid-column:1;grid-row:3;text-align:left;border-color:transparent;color:var(--muted)}p{margin:8px 0 0;font-size:12px;overflow-wrap:anywhere}[role=alert]{color:#e15b64}.help{position:relative;cursor:help;border:1px solid var(--line);border-radius:50%;width:18px;height:18px;text-align:center;font-size:11px;color:var(--muted)}.help span{display:none;position:absolute;right:0;top:24px;width:240px;padding:10px;background:var(--ink);color:var(--bg);border-radius:8px;font-weight:400;z-index:2}.help:hover span,.help:focus span{display:block}.mark-tip{display:none;width:280px;max-width:calc(100vw - 16px);padding:12px;font-size:12px;pointer-events:none;overflow-wrap:anywhere;white-space:pre-wrap}.mark-tip.visible{display:block}
+:host {
+  all: initial;
+  ${LIGHT_PALETTE}
+  font: 13px/1.5 var(--ht-font);
+  color: var(--ht-text);
+}
+:host([data-theme="dark"]) {
+  ${DARK_PALETTE}
+}
+* { box-sizing: border-box; }
+::selection { background: var(--ht-selected); color: var(--ht-text); }
+button, textarea { font: inherit; transition: background 120ms ease, border-color 120ms ease; }
+button {
+  cursor: pointer;
+  border: 1px solid var(--ht-line);
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: var(--ht-card);
+  color: var(--ht-text);
+}
+button:where(:hover:not(:disabled)) { background: var(--ht-hover); border-color: var(--ht-hover-line); }
+button:focus-visible, .help:focus-visible { outline: 2px solid var(--ht-focus); outline-offset: 3px; }
+button:disabled { opacity: .45; cursor: default; }
+.menu textarea:focus { outline: none; border-color: var(--ht-strong); }
+.menu textarea::placeholder { color: var(--ht-placeholder); }
+.box {
+  position: fixed;
+  border: 1px solid var(--ht-accent);
+  border-radius: 3px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ht-accent) 8%, transparent);
+}
+.marked { border-color: transparent; background: transparent; }
+.box.focus { border-color: var(--ht-accent); background: color-mix(in srgb, var(--ht-accent) 10%, transparent); }
+.box.locked { background: color-mix(in srgb, var(--ht-accent) 16%, transparent); }
+.selection-label {
+  position: fixed;
+  pointer-events: none;
+  padding: 3px 7px;
+  border: 1px solid var(--ht-accent);
+  border-radius: 8px;
+  background: var(--ht-selected);
+  color: var(--ht-text);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.dot {
+  position: fixed;
+  border: 2px solid var(--ht-overlay);
+  border-radius: 50%;
+  background: var(--ht-accent);
+  color: #FFFFFF;
+  width: 25px;
+  height: 25px;
+  pointer-events: auto;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: var(--ht-shadow);
+}
+.dot:hover, .menu-actions .primary:hover:not(:disabled) { background: var(--ht-accent-hover); }
+.menu, .bar, .mark-tip {
+  position: fixed;
+  pointer-events: auto;
+  background: var(--ht-overlay);
+  border: 1px solid var(--ht-line);
+  border-radius: 12px;
+  box-shadow: var(--ht-shadow);
+  color: var(--ht-text);
+}
+.bar{right:12px;top:12px;padding:7px 8px 7px 12px;font-size:12px;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px)}
+.bar button{padding:4px 8px}
+.menu{width:320px;max-width:calc(100vw - 16px);max-height:calc(100vh - 70px);overflow:auto;padding:14px}
+.menu-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:650}
+.menu textarea{display:block;resize:vertical;width:100%;min-height:88px;max-height:180px;padding:10px;border:1px solid var(--ht-line);border-radius:8px;color:var(--ht-text);background:var(--ht-card);margin-bottom:10px}
+.menu-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-items:center}
+.menu-actions button{font-size:12px}
+.menu-actions .primary{background:var(--ht-accent);color:#FFFFFF;border-color:transparent;border-radius:9999px;font-weight:500;grid-column:2;grid-row:3}
+.menu-actions .cancel{grid-column:1;grid-row:3;text-align:left;color:var(--ht-muted)}
+p{margin:8px 0 0;font-size:12px;overflow-wrap:anywhere}
+[role=alert]{color:var(--ht-danger)}
+.help{position:relative;cursor:help;border:1px solid var(--ht-line);border-radius:50%;width:18px;height:18px;text-align:center;font-size:11px;color:var(--ht-muted)}
+.help span{display:none;position:absolute;right:0;top:24px;width:240px;padding:10px;background:var(--ht-overlay);color:var(--ht-text);border:1px solid var(--ht-line);box-shadow:var(--ht-shadow);border-radius:8px;font-weight:400;z-index:2}
+.help:hover span,.help:focus span{display:block}
+.mark-tip{display:none;width:280px;max-width:calc(100vw - 16px);padding:12px;font-size:12px;pointer-events:none;overflow-wrap:anywhere;white-space:pre-wrap}
+.mark-tip.visible{display:block}
+@keyframes pickerFadeIn { from { opacity: 0; } to { opacity: 1; } }
+.mark-tip.visible, .help span { animation: pickerFadeIn 150ms ease; }
 `;
     this.ui.append(style);
     const outline = (el: Element, focus = false) => {
@@ -662,6 +762,8 @@ export class ElementPicker {
     cancelAnimationFrame(this.layoutFrame);
     this.destroyed = true;
     this.locked = null;
+    this.settingsCleanup();
+    this.systemThemeCleanup?.();
     this.observer.disconnect();
     browser.runtime.onMessage.removeListener(this.message);
     document.removeEventListener("pointermove", this.move, true);

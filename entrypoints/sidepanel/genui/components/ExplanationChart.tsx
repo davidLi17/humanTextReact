@@ -35,13 +35,22 @@ export function ExplanationChart({ type, title, xLabel, yLabel, categories, seri
   const chart = useRef<echarts.ECharts | null>(null);
   const theme = useTheme(node);
   const option = useMemo<echarts.EChartsCoreOption>(() => {
-    const palette = theme === "dark" ? ["#a5b4fc", "#67e8f9", "#fbbf24", "#f9a8d4", "#86efac", "#c4b5fd"] : ["#4f46e5", "#0891b2", "#d97706", "#db2777", "#16a34a", "#7c3aed"];
-    const textColor = theme === "dark" ? "#e4e4e7" : "#27272a";
-    const axisColor = theme === "dark" ? "#71717a" : "#a1a1aa";
+    const dark = theme === "dark";
+    const palette = dark
+      ? ["#EAA088", "#FFBEA6", "#BEB6B8", "#7CC79A", "#E0B060", "#FF998E"]
+      : ["#B45435", "#D97757", "#8A7F72", "#5E8C6A", "#C9A15A", "#8A3F27"];
+    const textColor = dark ? "#FDFDFD" : "#161616";
+    const axisColor = dark ? "#9C9395" : "#91888B";
     const shared = {
       color: palette,
-      textStyle: { color: textColor },
-      tooltip: { trigger: type === "pie" ? "item" : "axis", confine: true, renderMode: "richText" },
+      textStyle: { color: textColor, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif' },
+      tooltip: {
+        trigger: type === "pie" ? "item" : "axis", confine: true, renderMode: "richText",
+        backgroundColor: dark ? "#282828" : "#FFFFFF",
+        borderColor: dark ? "rgba(255,255,255,.09)" : "#E9E9E9",
+        textStyle: { color: textColor },
+        axisPointer: { lineStyle: { color: axisColor } },
+      },
       legend: { type: "scroll", bottom: 0, textStyle: { color: textColor } },
     };
     if (type === "pie") return {

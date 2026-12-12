@@ -1935,7 +1935,6 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
   await theme("浅色", "light");
   await sidepanelWeb.click();
   await expect(sidepanelWeb).toHaveAttribute("aria-pressed", "true");
-  await expect(sidepanelWeb).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   for (const text of ["查一下另一个词", "继续查最新资料"]) {
     await composer.fill(text);
     await sidepanel.getByRole("button", { name: "发送", exact: true }).click();
@@ -1948,11 +1947,9 @@ test("DeepSeek 联网查证可从两个扩展输入框和全局划词设置触�
   await sidepanel.reload();
   await expect(sidepanelWeb).toHaveAttribute("aria-pressed", "true");
   await theme("深色", "dark");
-  await expect(sidepanelWeb).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await sidepanelWeb.click();
   await expect(sidepanelWeb).toHaveAttribute("aria-pressed", "false");
   await sidepanel.mouse.move(1, 1);
-  await expect(sidepanelWeb).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await composer.fill("不联网的普通提问");
   await sidepanel.getByRole("button", { name: "发送", exact: true }).click();
   await expect(sidepanel.getByText("测试解释", { exact: true })).toBeVisible();

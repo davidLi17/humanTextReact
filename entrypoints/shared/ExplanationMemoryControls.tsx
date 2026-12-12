@@ -6,17 +6,17 @@ import {
 
 const notice = "记忆保存在本机。讲到相关内容时，会把这条讲解偏好发给你选用的模型。";
 const style = `
-.ht-memory {font:inherit;font-size:13px;line-height:1.6;color:inherit;min-width:0;overflow-wrap:anywhere;margin:6px 0}
+.ht-memory {font:inherit;font-size:13px;line-height:1.6;color:var(--ht-text,var(--color-text-primary));min-width:0;overflow-wrap:anywhere;margin:6px 0}
 .ht-memory button,.ht-memory summary {font:inherit;color:inherit;background:none;cursor:pointer;border:0;padding:3px 6px;border-radius:6px;text-align:left;white-space:normal}
 .ht-memory summary {display:list-item}
-.ht-memory button:hover,.ht-memory summary:hover {background:rgba(128,138,160,.16)}
+.ht-memory button:hover,.ht-memory summary:hover {background:var(--ht-hover,var(--color-bg-hover))}
 .ht-memory button:disabled {opacity:.55;cursor:default}
-.ht-memory button.primary {color:white;background:#206b58;padding:4px 10px}
-.ht-memory .record {margin:6px 0;padding:9px;border:1px solid rgba(128,138,160,.32);border-radius:10px;background:rgba(128,138,160,.06)}
+.ht-memory button.primary {color:var(--ht-action,var(--color-action));background:var(--ht-selected,var(--color-primary-light));font-weight:600;padding:4px 10px}
+.ht-memory .record {margin:6px 0;padding:9px;border:1px solid var(--ht-line,var(--color-border));border-radius:10px;background:var(--ht-surface,var(--color-bg-secondary))}
 .ht-memory label {display:block;font:inherit;margin:4px 0}
-.ht-memory input,.ht-memory textarea {display:block;width:100%;min-width:0;box-sizing:border-box;background:transparent;color:inherit;font:inherit;border:1px solid rgba(128,138,160,.5);padding:5px 7px;border-radius:6px;resize:vertical}
-.ht-memory .hint {font-size:12px;opacity:.82;margin:4px 0}
-.ht-memory [role=alert] {font-weight:600}
+.ht-memory input,.ht-memory textarea {display:block;width:100%;min-width:0;box-sizing:border-box;background:transparent;color:inherit;font:inherit;border:1px solid var(--ht-strong,var(--color-border-strong));padding:5px 7px;border-radius:6px;resize:vertical}
+.ht-memory .hint {font-size:12px;color:var(--ht-muted,var(--color-text-secondary));margin:4px 0}
+.ht-memory [role=alert] {font-weight:600;color:var(--ht-danger,var(--color-error))}
 `;
 
 export function MemoryArea({ children }: { children: ReactNode }) {
