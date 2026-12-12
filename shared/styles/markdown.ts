@@ -6,15 +6,15 @@
 export const MARKDOWN_STYLES = /*css*/ `
   /* Markdown 基础样式 */
   .markdown-content {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-      "Helvetica Neue", Arial, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Microsoft YaHei", "Noto Sans SC", sans-serif;
     line-height: 1.6;
-    color: #1a1a1a;
+    color: #161616;
   }
 
   .markdown-paragraph {
     margin: 0.8em 0;
-    color: #1a1a1a;
+    color: #161616;
   }
 
   .markdown-paragraph:first-child {
@@ -35,7 +35,7 @@ export const MARKDOWN_STYLES = /*css*/ `
     margin: 1.2em 0 0.6em 0;
     font-weight: 600;
     line-height: 1.3;
-    color: #1a1a1a;
+    color: #161616;
   }
 
   .markdown-content h1 {
@@ -61,9 +61,9 @@ export const MARKDOWN_STYLES = /*css*/ `
   .code-block-container {
     position: relative;
     margin: 1em 0;
-    border: 1px solid #e2e8f0;
+    border: 1px solid #E9E9E9;
     border-radius: 8px;
-    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    background: #FAFAFA;
     overflow: hidden;
   }
 
@@ -72,37 +72,38 @@ export const MARKDOWN_STYLES = /*css*/ `
     justify-content: space-between;
     align-items: center;
     padding: 0.5em 1em;
-    background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
-    border-bottom: 1px solid #e2e8f0;
+    background: #FAFAFA;
+    border-bottom: 1px solid #E9E9E9;
   }
 
   .code-language {
     font-size: 0.85em;
-    color: #64748b;
+    color: #70696B;
     text-transform: uppercase;
     font-weight: 500;
   }
 
   .copy-button {
-    background: transparent;
-    border: none;
+    background: #FFFFFF;
+    border: 1px solid #E9E9E9;
     padding: 0.25em;
     cursor: pointer;
-    border-radius: 4px;
+    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #64748b;
-    transition: all 0.2s ease;
+    color: #70696B;
+    transition: all 120ms ease;
   }
 
   .copy-button:hover {
-    background: #e2e8f0;
-    color: #1e293b;
+    background: #F4F4F4;
+    border-color: #DEDEDE;
+    color: #161616;
   }
 
   .copy-button:active {
-    background: #cbd5e1;
+    border-color: #CFCFCF;
   }
 
   .copy-icon, .check-icon {
@@ -110,7 +111,7 @@ export const MARKDOWN_STYLES = /*css*/ `
   }
 
   .check-icon {
-    color: #10b981;
+    color: #3F7D58;
   }
 
   .code-block {
@@ -124,22 +125,20 @@ export const MARKDOWN_STYLES = /*css*/ `
     display: block;
     padding: 16px;
     overflow-x: auto;
-    font-family: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas,
-      "Courier New", monospace;
+    font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
     font-size: calc(13px * var(--ht-font-scale, 1));
     line-height: 1.5;
-    color: #2d3748;
+    color: #161616;
     background: transparent;
   }
 
   .inline-code {
-    background: rgba(107, 114, 126, 0.1);
-    color: #d63384;
+    background: rgba(6, 6, 6, .05);
+    color: #161616;
     padding: 2px 6px;
     border-radius: 4px;
     font-size: 0.9em;
-    font-family: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas,
-      "Courier New", monospace;
+    font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
     font-weight: 500;
   }
 
@@ -159,7 +158,7 @@ export const MARKDOWN_STYLES = /*css*/ `
     content: "•";
     position: absolute;
     left: 0.5em;
-    color: #64748b;
+    color: inherit;
     font-weight: bold;
   }
 
@@ -175,7 +174,7 @@ export const MARKDOWN_STYLES = /*css*/ `
     content: counter(list-counter) ".";
     position: absolute;
     left: 0;
-    color: #64748b;
+    color: inherit;
     font-weight: 600;
     min-width: 1.2em;
   }
@@ -194,11 +193,11 @@ export const MARKDOWN_STYLES = /*css*/ `
   .markdown-quote {
     margin: 1em 0;
     padding: 12px 16px;
-    background: linear-gradient(135deg, #fef7cd 0%, #fef3c7 100%);
-    border-left: 4px solid #f59e0b;
+    background: #F6DED7;
+    border-left: 4px solid #B45435;
     border-radius: 0 8px 8px 0;
     font-style: italic;
-    color: #92400e;
+    color: #161616;
   }
 
   /* 表格样式 */
@@ -208,21 +207,21 @@ export const MARKDOWN_STYLES = /*css*/ `
     margin: 1em 0;
     border-radius: 8px;
     overflow: hidden;
-    border: 1px solid #e2e8f0;
+    border: 1px solid #E9E9E9;
   }
 
   .markdown-table th {
-    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    background: #FAFAFA;
     padding: 12px;
     text-align: left;
     font-weight: 600;
-    color: #1a1a1a;
-    border-bottom: 2px solid #e2e8f0;
+    color: #161616;
+    border-bottom: 1px solid #E9E9E9;
   }
 
   .markdown-table td {
     padding: 10px 12px;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid rgba(22, 22, 22, .05);
   }
 
   .markdown-table tr:last-child td {
@@ -230,20 +229,20 @@ export const MARKDOWN_STYLES = /*css*/ `
   }
 
   .markdown-table tr:nth-child(even) {
-    background: rgba(248, 250, 252, 0.5);
+    background: #FAFAFA;
   }
 
   /* 链接样式 */
   .markdown-link {
-    color: #3b82f6;
+    color: #184F95;
     text-decoration: none;
     border-bottom: 1px solid transparent;
-    transition: all 0.2s ease;
+    transition: all 120ms ease;
   }
 
   .markdown-link:hover {
-    color: #1d4ed8;
-    border-bottom-color: #3b82f6;
+    color: #184F95;
+    border-bottom-color: currentColor;
   }
 
   /* 图片样式 */
@@ -252,7 +251,6 @@ export const MARKDOWN_STYLES = /*css*/ `
     height: auto;
     border-radius: 8px;
     margin: 1em 0;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   }
 
   /* 文本样式 */
@@ -267,34 +265,26 @@ export const MARKDOWN_STYLES = /*css*/ `
 
   .strikethrough {
     text-decoration: line-through;
-    color: #6b7280;
+    color: #70696B;
   }
 
   .highlight {
-    background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+    background: #F6DED7;
     padding: 2px 4px;
     border-radius: 4px;
-    color: #92400e;
+    color: #161616;
   }
 
   /* 分割线样式 */
   .markdown-divider {
     border: none;
-    border-top: 2px solid #e2e8f0;
     margin: 2em 0;
-    opacity: 0.8;
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      #e2e8f0 50%,
-      transparent 100%
-    );
+    background: rgba(22, 22, 22, .05);
     height: 1px;
   }
 
-
   /* applyTheme 已将系统/手动主题解析为 data-theme；无需再次依赖系统媒体查询。 */
-  [data-theme="dark"] .markdown-content { color: #e5e7eb; }
+  [data-theme="dark"] .markdown-content { color: #FDFDFD; }
   [data-theme="dark"] .markdown-paragraph,
   [data-theme="dark"] .markdown-content h1,
   [data-theme="dark"] .markdown-content h2,
@@ -302,27 +292,31 @@ export const MARKDOWN_STYLES = /*css*/ `
   [data-theme="dark"] .markdown-content h4,
   [data-theme="dark"] .markdown-content h5,
   [data-theme="dark"] .markdown-content h6 { color: inherit; }
-  [data-theme="dark"] .code-block-container { border-color: #444; background: #1e293b; }
-  [data-theme="dark"] .code-block-header { background: #334155; border-bottom-color: #475569; }
+  [data-theme="dark"] .code-block-container { border-color: rgba(255,255,255,.09); background: #212121; }
+  [data-theme="dark"] .code-block-header { background: #1F1F1F; border-bottom-color: rgba(255,255,255,.09); }
   [data-theme="dark"] .code-language,
-  [data-theme="dark"] .copy-button { color: #cbd5e1; }
-  [data-theme="dark"] .copy-button:hover { background: #475569; color: #f8fafc; }
-  [data-theme="dark"] .copy-button:active { background: #64748b; }
-  [data-theme="dark"] .code-block code { color: #e5e7eb; }
-  [data-theme="dark"] .inline-code { background: rgba(255,255,255,0.1); color: #fda4af; }
-  [data-theme="dark"] .markdown-quote { background: #36240f; color: #fde68a; }
-  [data-theme="dark"] .markdown-table { border-color: #475569; }
-  [data-theme="dark"] .markdown-table th { background: #1e293b; color: #e5e7eb; border-bottom-color: #475569; }
-  [data-theme="dark"] .markdown-table td { border-bottom-color: #334155; }
-  [data-theme="dark"] .markdown-table tr:nth-child(even) { background: rgba(255,255,255,0.05); }
-  [data-theme="dark"] .strikethrough { color: #cbd5e1; }
-  [data-theme="dark"] .highlight { background: #713f12; color: #fef3c7; }
-  [data-theme="dark"] .markdown-link { color: #93c5fd; }
-  [data-theme="dark"] .markdown-link:hover { color: #bfdbfe; }
+  [data-theme="dark"] .strikethrough { color: #BEB6B8; }
+  [data-theme="dark"] .copy-button { color: #BEB6B8; background: #232323; border-color: rgba(255,255,255,.09); }
+  [data-theme="dark"] .copy-button:hover { background: #323232; color: #FDFDFD; border-color: rgba(255,255,255,.18); }
+  [data-theme="dark"] .copy-button:active { border-color: rgba(255,255,255,.30); }
+  [data-theme="dark"] .check-icon { color: #7CC79A; }
+  [data-theme="dark"] .code-block code { color: #FDFDFD; }
+  [data-theme="dark"] .inline-code { background: rgba(255,255,255,.05); color: #FDFDFD; }
+  [data-theme="dark"] .markdown-quote,
+  [data-theme="dark"] .highlight { background: #48261B; color: #FDFDFD; }
+  [data-theme="dark"] .markdown-table { border-color: rgba(255,255,255,.09); }
+  [data-theme="dark"] .markdown-table th { background: #1F1F1F; color: #FDFDFD; border-bottom-color: rgba(255,255,255,.09); }
+  [data-theme="dark"] .markdown-table td { border-bottom-color: rgba(255,255,255,.06); }
+  [data-theme="dark"] .markdown-table tr:nth-child(even) { background: #1F1F1F; }
+  [data-theme="dark"] .markdown-divider { background: rgba(255,255,255,.06); }
+  [data-theme="dark"] .markdown-link,
+  [data-theme="dark"] .markdown-link:hover { color: #8AB4F8; }
 
   /* 同时显式指定选区前景与背景，避免非活动选区出现黑底黑字。 */
   .markdown-content::selection,
-  .markdown-content ::selection { background: #bfdbfe; color: #111827; }
+  .markdown-content ::selection { background: #F6DED7; color: #161616; }
+  [data-theme="dark"] .markdown-content::selection,
+  [data-theme="dark"] .markdown-content ::selection { background: #48261B; color: #FDFDFD; }
 
 `;
 

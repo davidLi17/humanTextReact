@@ -7,38 +7,40 @@
   width: 100%;
   min-height: 40px;
   padding: 12px;
-  border: 2px solid #e2e8f0;
+  border: 1px solid var(--ht-ui-border);
+  background: var(--ht-ui-card);
+  color: var(--ht-ui-text);
   border-radius: 8px;
   font-size: calc(14px * var(--ht-font-scale, 1));
   font-family: inherit;
   line-height: 1.5;
   resize: vertical;
-  transition: border-color 0.2s ease;
+  transition: border-color 120ms ease;
 
   &:focus {
     outline: none;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    border-color: var(--ht-ui-border-strong);
   }
 
   &:disabled {
-    background-color: #f8fafc;
+    background-color: var(--ht-ui-subtle);
     cursor: not-allowed;
     opacity: 0.6;
   }
 
   &::placeholder {
-    color: #94a3b8;
+    color: var(--ht-ui-placeholder);
   }
 }
 
 .suggestions-dropdown {
   // Keep history suggestions in the input flow so they never cover popup controls.
   position: relative;
-  background: white;
-  border: 1px solid #e2e8f0;
+  background: var(--ht-ui-menu);
+  border: 1px solid var(--ht-ui-border);
   border-radius: 8px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--ht-ui-shadow);
+  animation: ht-menu-in 150ms ease;
   max-height: 200px;
   overflow-y: auto;
   z-index: 1000;
@@ -51,30 +53,29 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  transition: background-color 0.15s ease;
-  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 120ms ease;
+  border-bottom: 1px solid var(--ht-ui-divider);
 
   &:last-child {
     border-bottom: none;
   }
 
-  &:hover,
-  &.selected {
-    background-color: #f8fafc;
+  &:hover {
+    background-color: var(--ht-ui-hover);
   }
 
   &.selected {
-    background-color: #eff6ff;
+    background-color: var(--ht-ui-selected);
 
     .suggestion-hint {
-      color: #3b82f6;
+      color: var(--ht-ui-action);
     }
   }
 }
 
 .suggestion-text {
   font-size: calc(14px * var(--ht-font-scale, 1));
-  color: #334155;
+  color: var(--ht-ui-text);
   flex: 1;
   text-align: left;
   white-space: nowrap;
@@ -85,7 +86,7 @@
 
 .suggestion-hint {
   font-size: calc(11px * var(--ht-font-scale, 1));
-  color: #94a3b8;
+  color: var(--ht-ui-muted);
   font-style: italic;
   margin-left: 8px;
   white-space: nowrap;
@@ -97,60 +98,17 @@
 }
 
 .suggestions-dropdown::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: var(--ht-ui-subtle);
   border-radius: 3px;
 }
 
 .suggestions-dropdown::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
+  background: var(--ht-ui-border-strong);
   border-radius: 3px;
 }
 
 .suggestions-dropdown::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
-}
-
-[data-theme="dark"] {
-  .smart-input {
-    color: #e5e7eb;
-    background: #0f172a;
-    border-color: #334155;
-
-    &:disabled {
-      background: #111827;
-    }
-  }
-
-  .suggestions-dropdown {
-    background: #111827;
-    border-color: #334155;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
-  }
-
-  .suggestion-item {
-    border-bottom-color: #1e293b;
-
-    &:hover,
-    &.selected {
-      background: #1e293b;
-    }
-
-    &.selected {
-      background: rgba(59, 130, 246, 0.18);
-    }
-  }
-
-  .suggestion-text {
-    color: #e2e8f0;
-  }
-
-  .suggestions-dropdown::-webkit-scrollbar-track {
-    background: #0f172a;
-  }
-
-  .suggestions-dropdown::-webkit-scrollbar-thumb {
-    background: #475569;
-  }
+  background: var(--ht-ui-muted);
 }
 
 /* 响应式适配 */
