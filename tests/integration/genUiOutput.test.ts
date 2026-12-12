@@ -1,3 +1,4 @@
+import { Logger } from "../../entrypoints/shared/logger";
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { AUTO_GENUI_TOO_LARGE_TEXT, GenUiOutputBuffer, GENUI_FAILURE_TEXT, GENUI_ATTACHMENT_BYTE_LIMIT, isVerifiedGenUiSender, validateGenUiRequest } from '../../entrypoints/background/genUiOutput';
 import { TranslationService } from '../../entrypoints/background/translationService';
@@ -90,6 +91,21 @@ test('stream preview aligns chart categories with complete series values',()=>{
   expect(preview?.spec.elements.chart).toMatchObject({
     type:'Chart',props:{categories:['一月','二月'],series:[{name:'销量',values:[12,18]}]},
   });
+});
+
+test('malformed streams log counts without user text, model reasoning or parser excerpts', async () => {
+  const logs: unknown[][] = [];
+  const { error, log, warn } = Logger.prototype;
+  try {
+    Logger.prototype.error = Logger.prototype.log = Logger.prototype.warn = (...args: unknown[]) => { logs.push(args); };
+    mockStream('data: {private-input\n\n' + frame('private-body', 'stop', 'private-reasoning'));
+    await TranslationService.translateText({ ...autoParams, text: "private-question" }, context());
+    const serialized = JSON.stringify(logs, (_, value) => value instanceof Error ? value.message : value);
+    expect(serialized).toContain("rawDataLength");
+    expect(serialized).not.toContain("private-");
+  } finally {
+    Object.assign(Logger.prototype, { error, log, warn });
+  }
 });
 
 test('tool failure after text never reissues a request or removes the answer', async () => {

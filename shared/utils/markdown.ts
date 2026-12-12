@@ -19,7 +19,7 @@ function sanitizeUrl(url: string): string {
  * 高级 Markdown 解析器
  * 支持完整的 Markdown 语法，包括代码块、列表、链接、表格等
  */
-export function parseMarkdown(text: string): string {
+export function parseMarkdown(text: string, { sidepanel = false } = {}): string {
   if (!text) return "";
 
   let html = text;
@@ -28,15 +28,20 @@ export function parseMarkdown(text: string): string {
   html = html.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
   // 2. 转义HTML标签（但保留换行）
-  html = html.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  if (!sidepanel) html = html.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   // 3. 处理代码块 (```) - 优先级最高
   const codeBlocks: string[] = [];
-  html = html.replace(/```(\w+)?\n([\s\S]*?)```/g, (_match, lang, code) => {
+  // A complete opening line already identifies a code block. The final
+  // fence may arrive in a later chunk or never arrive after a stop.
+  const fence = sidepanel
+    ? /```([\w.+#-]+)?[ \t]*\n([\s\S]*?)(?:```|$)/g
+    : /```(\w+)?\n([\s\S]*?)```/g;
+  html = html.replace(fence, (_match, lang, code) => {
     const index = codeBlocks.length;
     const language = lang || "text";
-    const rawCode = code.trim();
-    const attrCode = escapeAttribute(rawCode);
+    const attrCode = escapeAttribute(sidepanel ? code.replace(/\n$/, "") : code.trim());
+    const rawCode = sidepanel ? attrCode : code.trim();
 
     codeBlocks.push(
       `<div class="code-block-container">
@@ -58,6 +63,10 @@ export function parseMarkdown(text: string): string {
     return `__CODE_BLOCK_${index}__`;
   });
 
+  // Escape the rest separately to keep the original code (including literal
+  // entities, indentation and blank lines) intact for display and copying.
+  if (sidepanel) html = html.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
   // 4. 处理行内代码 (`)
   const inlineCodes: string[] = [];
   html = html.replace(/`([^`\n]+)`/g, (_match, code) => {
@@ -67,7 +76,7 @@ export function parseMarkdown(text: string): string {
   });
 
   // 5. 处理表格
-  html = parseTable(html);
+  html = parseTable(html, sidepanel);
 
   // 6. 处理标题 (优先级：h6 -> h1)
   html = html.replace(/^#{6}\s+(.*$)/gm, "<h6>$1</h6>");
@@ -93,21 +102,21 @@ export function parseMarkdown(text: string): string {
   html = parseTextStyles(html);
 
   // 11. 处理链接和图片
-  html = parseLinks(html);
+  html = parseLinks(html, sidepanel);
 
   // 12. 处理段落
   html = parseParagraphs(html);
 
   // 13. 恢复代码块和行内代码
   codeBlocks.forEach((code, index) => {
-    html = html.replace(`__CODE_BLOCK_${index}__`, code);
+    html = html.replace(`__CODE_BLOCK_${index}__`, () => code);
   });
   inlineCodes.forEach((code, index) => {
-    html = html.replace(`__INLINE_CODE_${index}__`, code);
+    html = html.replace(`__INLINE_CODE_${index}__`, () => code);
   });
 
   // 14. 清理多余的空白
-  html = html.replace(/\n{3,}/g, "\n\n");
+  if (!sidepanel) html = html.replace(/\n{3,}/g, "\n\n");
   html = html.replace(/^\s+|\s+$/g, "");
 
   return html;
@@ -116,18 +125,21 @@ export function parseMarkdown(text: string): string {
 /**
  * 解析表格
  */
-function parseTable(html: string): string {
+function parseTable(html: string, sidepanel: boolean): string {
   // 简单表格格式：| 列1 | 列2 | 列3 |
-  const tableRegex = /^(\|.*\|)\n(\|[-\s|:]*\|)\n((?:\|.*\|\n?)*)/gm;
+  const tableRegex = sidepanel
+    ? /^(\|.*\|)[ \t]*\n(\|(?:[ \t]*:?-+:?[ \t]*\|)+)[ \t]*(?:\n|$)((?:\|.*\|[ \t]*(?:\n|$))*)/gm
+    : /^(\|.*\|)\n(\|[-\s|:]*\|)\n((?:\|.*\|\n?)*)/gm;
 
-  return html.replace(tableRegex, (_match, header, _separator, rows) => {
+  return html.replace(tableRegex, (match, header, separator, rows) => {
+    if (sidepanel && header.split("|").length !== separator.split("|").length) return match;
     const headerCells = header
       .split("|")
       .slice(1, -1)
       .map((cell: string) => `<th>${cell.trim()}</th>`)
       .join("");
 
-    const rowsHtml = rows
+    const rowsHtml = sidepanel && !rows.trim() ? "" : rows
       .trim()
       .split("\n")
       .map((row: string) => {
@@ -273,7 +285,18 @@ function parseTextStyles(html: string): string {
 /**
  * 解析链接和图片
  */
-function parseLinks(html: string): string {
+function parseLinks(html: string, sidepanel: boolean): string {
+  if (sidepanel) {
+    // A diagram or image in model output must never make a request on render.
+    // Wait for the closing parenthesis, including URLs with one nested pair.
+    return html.replace(/(!?)\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g,
+      (match, image, label, url) => {
+        const href = sanitizeUrl(url);
+        if (href === "#" || /__(?:CODE_BLOCK|INLINE_CODE)_\d+__/.test(url)) return match;
+        return `<a href="${href}" class="markdown-link" target="_blank" rel="noopener noreferrer">${label || (image ? "查看图片" : href)}</a>`;
+      });
+  }
+
   // 图片 ![alt](url)
   html = html.replace(
     /!\[([^\]]*)\]\(([^)]+)\)/g,

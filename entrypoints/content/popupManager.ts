@@ -167,7 +167,6 @@ export class PopupManager {
     logger.log("显示弹窗", {
       requestId,
       textLength: selection?.length || 0,
-      textPreview: selection?.substring(0, 50) + "...",
       hasCurrentPopup: !!this.currentPopup,
       timestamp: new Date().toISOString(),
     });
@@ -245,29 +244,12 @@ export class PopupManager {
 
   // 更新翻译内容方法，接收翻译请求
   public updateTranslation(request: TranslationRequest): boolean {
-    logger.log("🔄 [PopupManager] 更新翻译", {
-      hasPopup: !!this.currentPopup,
-      requestId: request.requestId,
-      currentRequestId: this.currentRequestId,
-      hasContent: !!request.content,
-      contentLength: request.content?.length || 0,
-      hasReasoning: !!request.reasoningContent,
-      reasoningLength: request.reasoningContent?.length || 0,
-      done: request.done,
-      error: request.error,
-    });
-
     // 检查弹窗是否存在
     if (!this.currentPopup) {
-      logger.log("❌ [PopupManager] 翻译弹窗不存在，可能已关闭");
       return false;
     }
 
     if (this.requestFinished) {
-      logger.log("忽略已结束请求的迟到更新", {
-        incomingRequestId: request.requestId,
-        currentRequestId: this.currentRequestId,
-      });
       return false;
     }
 
@@ -278,10 +260,6 @@ export class PopupManager {
         this.allowLegacyMessages
       )
     ) {
-      logger.log("忽略非当前请求的页面弹窗更新", {
-        incomingRequestId: request.requestId,
-        currentRequestId: this.currentRequestId,
-      });
       return false;
     }
 
@@ -293,11 +271,6 @@ export class PopupManager {
       !elements.reasoningTextEl ||
       !elements.loadingEl
     ) {
-      logger.log("❌ [PopupManager] 弹窗元素不完整", {
-        hasTranslatedEl: !!elements.translatedTextEl,
-        hasReasoningEl: !!elements.reasoningTextEl,
-        hasLoadingEl: !!elements.loadingEl,
-      });
       return false;
     }
 
@@ -305,7 +278,6 @@ export class PopupManager {
     if (this.pendingFeedback && !request.done && !request.error) return true;
     // 处理翻译错误或更新翻译结果
     if (request.error) {
-      logger.log("❌ [PopupManager] 处理翻译错误");
       if (!this.pendingFeedback && (request.content || request.reasoningContent)) {
         this.handleTranslationUpdate(
           { ...request, done: false },
@@ -314,7 +286,6 @@ export class PopupManager {
       }
       this.handleTranslationError(request.error);
     } else {
-      logger.log("✅ [PopupManager] 处理翻译更新");
       this.handleTranslationUpdate(request, elements);
     }
 
@@ -1356,7 +1327,7 @@ export class PopupManager {
         this.handleTranslationError(response.error || "翻译失败，请重试");
       }
     } catch (error: any) {
-      logger.error("重试翻译失败:", error);
+      logger.error("重试翻译失败");
       if (
         this.currentPopup === popup &&
         this.currentRequestId === requestId
@@ -1428,7 +1399,7 @@ export class PopupManager {
       ) {
         return;
       }
-      logger.error("发送划词解释请求失败:", error);
+      logger.error("发送划词解释请求失败");
       this.requestFinished = true;
       this.handleTranslationError(error?.message || "翻译失败，请重试");
     }
@@ -1436,7 +1407,7 @@ export class PopupManager {
 
   // 处理翻译错误的方法
   private handleTranslationError(error: string) {
-    logger.log("翻译发生错误:", error);
+    logger.warn("浮窗翻译失败");
     // 根据错误类型显示不同的错误信息
     const message = this.pendingFeedback ? "讲解没生成，重试" : formatPopupTranslationError(error);
 
@@ -1499,13 +1470,6 @@ export class PopupManager {
 
   // 处理翻译更新的方法
   private handleTranslationUpdate(request: TranslationRequest, elements: any) {
-    logger.log("更新翻译结果", {
-      hasContent: !!request.content,
-      hasReasoning: request.hasReasoning,
-      reasoningContentLength: request.reasoningContent?.length || 0,
-      done: request.done,
-    });
-
     // 更新译文内容
     if (request.content) {
       this.lastRawContent = request.content;
@@ -1520,18 +1484,12 @@ export class PopupManager {
 
     // 处理思维链内容
     if (elements.reasoningSectionEl && elements.reasoningTextEl) {
-      logger.log("处理思维链内容:", {
-        hasReasoning: request.hasReasoning,
-        reasoningContent: request.reasoningContent,
-      });
-
       // 根据是否有思维链内容显示/隐藏区域
       if (request.hasReasoning && request.reasoningContent) {
         elements.reasoningSectionEl.style.display = "block";
         elements.reasoningTextEl.innerHTML = parseMarkdown(
           request.reasoningContent
         );
-        logger.log("思维链已显示");
       } else if (!request.hasReasoning) {
         elements.reasoningSectionEl.style.display = "none";
       }
@@ -1539,7 +1497,6 @@ export class PopupManager {
 
     // 翻译完成时隐藏加载提示
     if (request.done) {
-      logger.log("翻译完成");
       elements.loadingEl.style.display = "none";
       this.previousAnswer = this.pendingFeedback ? this.lastAnswer : undefined;
       this.pendingFeedback = undefined;

@@ -175,7 +175,6 @@ export class ShortcutManager {
 
       logger.log("📋 [ShortcutManager] 获取当前标签页", {
         tabId: tab?.id,
-        tabUrl: tab?.url?.substring(0, 50) + "...",
         hasTab: !!tab,
       });
 
@@ -185,9 +184,7 @@ export class ShortcutManager {
       }
 
       if (isRestrictedUrl(tab.url)) {
-        logger.warn("⚠️ [ShortcutManager] 受限页面无法进行选中文本翻译", {
-          url: tab.url,
-        });
+        logger.warn("⚠️ [ShortcutManager] 受限页面无法进行选中文本翻译");
         return;
       }
 
@@ -217,7 +214,6 @@ export class ShortcutManager {
         hasResponse: !!response,
         hasSelectedText: !!response?.selectedText,
         textLength: response?.selectedText?.length || 0,
-        textPreview: response?.selectedText?.substring(0, 50) + "...",
       });
 
       if (response?.selectedText) {
@@ -240,7 +236,7 @@ export class ShortcutManager {
         logger.log("⚠️ [ShortcutManager] 没有选中文本或获取失败");
       }
     } catch (error) {
-      logger.error("❌ [ShortcutManager] 执行快捷键翻译失败:", error);
+      logger.error("❌ [ShortcutManager] 执行快捷键翻译失败");
     }
   }
 }

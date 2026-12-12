@@ -58,7 +58,6 @@ export class ContextMenuHandler {
     logger.log("🖱️ [ContextMenuHandler] 右键菜单点击", {
       menuItemId: info.menuItemId,
       tabId: tab?.id,
-      selectionText: info.selectionText?.substring(0, 50) + "...",
       timestamp: new Date().toISOString(),
     });
 
@@ -209,7 +208,7 @@ export class ContextMenuHandler {
         if (requestId) {
           RequestManager.cleanupRequest(requestId);
         }
-        logger.error("❌ [ContextMenuHandler] 翻译失败:", error);
+        logger.error("❌ [ContextMenuHandler] 翻译失败");
       }
     }
   }

@@ -40,6 +40,29 @@ describe("Markdown Parser for Chat, Popup, and Sidepanel", () => {
     });
   });
 
+  test("侧栏等分隔行和链接完整后再排版，外部图片只生成手动链接", () => {
+    const render = text => parseMarkdown(text, { sidepanel: true });
+    const header = "|甲|乙|\n|---|";
+    expect(render(header)).not.toContain("<table");
+    expect(render(header + "---|")).toContain("<th>乙</th>");
+    expect(render(header + "---|")).toContain("<tbody></tbody>");
+    expect(render(header + "---|\n|一|二|")).toContain("<td>二</td>");
+    const link = "[详情](https://example.org/a(b)";
+    expect(render(link)).not.toContain("<a ");
+    expect(render(link + ")")).toContain('href="https://example.org/a(b)"');
+    expect(render("![示意图](https://example.org/test.png)")).not.toContain("<img");
+    expect(render("[脚本](javascript:alert(1))")).not.toContain("<a ");
+  });
+
+  test("侧栏代码第一行即入框，闭合前后相同并保留代码字符", () => {
+    const render = text => parseMarkdown(text, { sidepanel: true });
+    const partial = "```c++\n  a < b && c > d";
+    expect(render(partial)).toContain('class="code-block-container"');
+    expect(render(partial)).toContain('data-code="  a &lt; b &amp;&amp; c &gt; d"');
+    expect(render(partial + "\n```")).toBe(render(partial));
+    expect(render("```html\n&lt;\n\n\n<img>")).toContain("&amp;lt;\n\n\n&lt;img&gt;");
+  });
+
   describe("Code blocks and inline code", () => {
     test("parses code blocks with specified language and copy button", () => {
       const md = "```ts\nconst a: number = 1;\n```";

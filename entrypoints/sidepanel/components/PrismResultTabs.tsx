@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   PRISM_TAB_KEYS,
   PRISM_TABS,
@@ -12,6 +12,35 @@ import {
 import { parseMarkdown } from "@/shared/utils/markdown";
 import { Copy, CheckOne } from "@icon-park/react";
 import "./PrismResultTabs.less";
+
+// React replacing innerHTML on every chunk would remove the selected text
+// nodes before the reader could copy or quote them. Keep the latest snapshot
+// pending until the selection moves off this particular answer.
+const AnswerMarkdown = React.memo(function AnswerMarkdown({ content }: { content: string }) {
+  const root = useRef<HTMLDivElement>(null);
+  const rendered = useRef("");
+  useLayoutEffect(() => {
+    const node = root.current!;
+    const render = () => {
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.rangeCount &&
+          selection.getRangeAt(0).intersectsNode(node)) return false;
+      const html = parseMarkdown(content, { sidepanel: true });
+      if (html !== rendered.current) {
+        node.innerHTML = html;
+        rendered.current = html;
+      }
+      return true;
+    };
+    if (render()) return;
+    const resume = () => {
+      if (render()) document.removeEventListener("selectionchange", resume);
+    };
+    document.addEventListener("selectionchange", resume);
+    return () => document.removeEventListener("selectionchange", resume);
+  }, [content]);
+  return <div ref={root} className="markdown-content" />;
+});
 
 interface PrismResultTabsProps {
   content: string;
@@ -33,14 +62,7 @@ export const PrismResultTabs: React.FC<PrismResultTabsProps> = ({
 
   // 如果并非三棱镜格式，直接展示常规 Markdown
   if (!parsed.isPrism) {
-    return (
-      <div
-        className="markdown-content"
-        dangerouslySetInnerHTML={{
-          __html: parseMarkdown(content),
-        }}
-      />
-    );
+    return <AnswerMarkdown content={content} />;
   }
 
   const activeContent = getPrismContentByTab(parsed, activeTab);

@@ -1,4 +1,3 @@
-import { Picture } from "@icon-park/react";
 import { canUseDeepSeekWeb } from "../shared/deepSeekWeb";
 import { PilotToggle, PilotTrace, usePilot, pilotEnabled } from "pilot-panel";
 import { ReuseWebWord, SavedWebWordCard } from "./components/WebWordCards";
@@ -156,12 +155,10 @@ import {
   isValidMessageSelection,
   removeQuoteFromInputText,
 } from "./utils/quoteUtils";
-import {
-  initializeCodeCopy,
-  parseMarkdown,
-} from "@/shared/utils/markdown";
+import { initializeCodeCopy } from "@/shared/utils/markdown";
 import {
   Add,
+  Picture,
   Clear,
   Copy,
   Delete,
@@ -190,6 +187,7 @@ import {
 import React, {
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -1382,16 +1380,22 @@ export default function SidePanelApp() {
     return () => cancelAnimationFrame(frame);
   }, [activeSessionId, activeView, pendingSessionJump]);
 
-  // 自动滚动到消息流底部 (遵循 GPT 交互: 仅在用户未主动往上滑时紧贴底部，零动画惯性，绝不抢占用户滚轮控制权)
-  useEffect(() => {
-    if (
-      activeView === "chat" &&
-      !userHasScrolledUpRef.current &&
-      chatContentRef.current
-    ) {
-      chatContentRef.current.scrollTop = activeSession?.messages.length ? chatContentRef.current.scrollHeight : 0;
+  // Only new answer content follows the bottom. Changing a local control or
+  // adding a diagram to a completed answer must not reposition the reader.
+  const tail = activeSession?.messages.at(-1);
+  useLayoutEffect(() => {
+    const chat = chatContentRef.current;
+    if (activeView !== "chat" || !chat || userHasScrolledUpRef.current) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && chat.contains(selection.anchorNode)) {
+      programmaticScrollRef.current = false;
+      userHasScrolledUpRef.current = true;
+      setIsAtBottom(false);
+      return;
     }
-  }, [activeSession?.messages, isStreaming, isExtractingPage, activeView]);
+    chat.scrollTop = tail ? chat.scrollHeight : 0;
+  }, [activeView, tail?.id, tail?.content, tail?.reasoningContent, tail?.status,
+      tail?.genUiPreview, tail?.genUiPending, isExtractingPage]);
 
   // 划词浮动“追问”胶囊定位与监听
   useEffect(() => {
@@ -1626,7 +1630,6 @@ export default function SidePanelApp() {
       const activeTab = await getActiveTab();
       logger.info("开始提取当前网页正文", {
         tabId: activeTab?.id,
-        url: activeTab?.url,
         deepScan: isDeepScan,
       });
 
@@ -1673,7 +1676,6 @@ export default function SidePanelApp() {
         logger.error("网页通读提取正文失败:", {
           stage: failureStage,
           kind: failureKind,
-          detail: failureDetail,
         });
         setIsExtractingPage(false);
         return;
@@ -1843,7 +1845,6 @@ export default function SidePanelApp() {
       // 提取链路失败均已提前 return，走到这里的是会话组装环节的异常
       logger.error("附加网页正文失败:", {
         stage: "attach-context",
-        detail: error?.message,
       });
       setIsExtractingPage(false);
       setExtractError(error?.message || "附加网页正文失败，请重试");
@@ -2044,7 +2045,7 @@ export default function SidePanelApp() {
         response
       );
     } catch (error: any) {
-      logger.error("发送续读请求失败:", error);
+      logger.error("发送续读请求失败");
       markAssistantMessageAsError(
         currentSession.id,
         assistantMessageId,
@@ -2159,7 +2160,7 @@ export default function SidePanelApp() {
         );
       }
     } catch (error: any) {
-      logger.error("生成网页全文总览失败:", error);
+      logger.error("生成网页全文总览失败");
       markAssistantMessageAsError(
         sessionId,
         assistantMessageId,
@@ -2426,7 +2427,7 @@ export default function SidePanelApp() {
             response.error || "请求失败，请重试", currentRequestId);
         }
       }).catch((error: any) => {
-      logger.error("发送翻译请求失败:", error);
+      logger.error("发送翻译请求失败");
       markAssistantMessageAsError(
         currentSession.id,
         assistantMessageId,
@@ -2924,7 +2925,7 @@ export default function SidePanelApp() {
         );
       }
     } catch (error: any) {
-      logger.error("重新发送编辑消息失败:", error);
+      logger.error("重新发送编辑消息失败");
       markAssistantMessageAsError(
         currentSession.id,
         assistantMessageId,
@@ -3021,7 +3022,7 @@ export default function SidePanelApp() {
         );
       }
     } catch (error: any) {
-      logger.error("重试网页全文总览失败:", error);
+      logger.error("重试网页全文总览失败");
       markAssistantMessageAsError(
         activeSession.id,
         assistantMessageId,
@@ -3265,7 +3266,7 @@ export default function SidePanelApp() {
         );
       }
     } catch (error: any) {
-      logger.error("重新生成回答失败:", error);
+      logger.error("重新生成回答失败");
       markAssistantMessageAsError(
         currentSession.id,
         assistantMessageId,

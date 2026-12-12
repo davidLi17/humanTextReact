@@ -2013,6 +2013,35 @@ describe("Sidepanel GenUI request lifecycle", () => {
       expect(messages[1]).toMatchObject({ content: "之前的回答", status: "completed", genUi: { id: "local-card" } });
     });
   });
+  test("生成时选区保持到完成，可继续引用，取消选择后显示最新正文", async () => {
+    const mock = createBrowserMock({ sessions: [createOngoingSession()], activeSessionId: "ongoing-session" });
+    setTestGlobal("browser", mock.browser);
+    render(<SidePanelApp />);
+    await askQuestion();
+    const request = await waitFor(() => {
+      expect(getTranslateMessages(mock)).toHaveLength(1);
+      return getTranslateMessages(mock)[0];
+    });
+    const emit = (content: string, done = false) => act(() => mock.emitRuntimeMessage({
+      ...terminal(request), content, genUi: undefined, done,
+    }));
+    emit("先读这一段");
+    const initial = await screen.findByText("先读这一段");
+    const range = document.createRange();
+    range.selectNodeContents(initial);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    fireEvent.mouseUp(initial);
+    emit("先读这一段，继续生成");
+    emit("先读这一段，继续生成，已完成", true);
+    expect(selection.toString()).toBe("先读这一段");
+    expect(await screen.findByRole("toolbar", { name: "划词追问" })).toBeTruthy();
+    selection.removeAllRanges();
+    fireEvent(document, new Event("selectionchange"));
+    expect(await screen.findByText("先读这一段，继续生成，已完成")).toBeTruthy();
+  });
+
   test("normal question shows text and interactive card in one answer, restores state and supplies follow-up context", async () => {
     const pending = createDeferred<any>();
     const mock = createBrowserMock({ sessions: [createOngoingSession()], activeSessionId: "ongoing-session", runtimeSendMessage: (message) => message.responseMode ? pending.promise : { success: true } });

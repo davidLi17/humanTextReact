@@ -224,20 +224,7 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
         return false;
       }
 
-      logger.log("📨 [Popup App] 收到消息", {
-        action: request.action,
-        hasContent: !!request.content,
-        contentLength: request.content?.length || 0,
-        hasReasoning: !!request.reasoningContent,
-        reasoningLength: request.reasoningContent?.length || 0,
-        done: request.done,
-        error: request.error,
-        timestamp: new Date().toISOString(),
-      });
-
       if (request.action === "updatePopupTranslation") {
-        logger.log("🔄 [Popup App] 处理popup翻译更新");
-
         if (
           !shouldAcceptRequestUpdate(
             request.requestId,
@@ -245,16 +232,11 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
             true
           )
         ) {
-          logger.log("忽略非当前请求的popup更新", {
-            incomingRequestId: request.requestId,
-            activeRequestId: activeRequestIdRef.current,
-          });
           sendResponse({ success: true, ignored: true });
           return false;
         }
 
         if (request.error) {
-          logger.log("❌ [Popup App] 翻译错误:", request.error);
           activeRequestIdRef.current = undefined;
           setTranslationState((prev: TranslationState) => ({
             ...prev,
@@ -269,12 +251,6 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
               Boolean(request.reasoningContent) || prev.hasReasoning,
           }));
         } else {
-          logger.log("✅ [Popup App] 更新翻译状态", {
-            hasNewContent: !!request.content,
-            hasNewReasoning: !!request.reasoningContent,
-            hasReasoning: request.hasReasoning,
-            isComplete: request.done,
-          });
           if (request.done) {
             activeRequestIdRef.current = undefined;
           }
@@ -294,8 +270,6 @@ function App({ initialThemeMode = THEME_MODES.SYSTEM }: AppProps) {
         }
 
         sendResponse({ success: true });
-      } else {
-        logger.log("❓ [Popup App] 未处理的消息类型:", request.action);
       }
       return false;
     };

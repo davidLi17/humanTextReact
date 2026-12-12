@@ -23,16 +23,6 @@ export class MessageHandler {
       return false;
     }
 
-    logger.log("收到消息", {
-      action: request.action,
-      hasText: !!request.text,
-      requestId: request.requestId,
-      hasContent: !!request.content,
-      hasReasoning: !!request.reasoningContent,
-      done: request.done,
-      timestamp: new Date().toISOString(),
-    });
-
     try {
       switch (request.action) {
         case MESSAGE_TYPES.SHOW_TRANSLATION_POPUP:
@@ -41,7 +31,6 @@ export class MessageHandler {
           return true;
 
         case MESSAGE_TYPES.UPDATE_CONTENT_TRANSLATION:
-          logger.info("处理content翻译更新");
           return this.handleUpdateTranslation(request, sendResponse);
 
         case MESSAGE_TYPES.GET_SELECTED_TEXT:
@@ -60,7 +49,7 @@ export class MessageHandler {
           return true;
       }
     } catch (error: any) {
-      logger.error("处理消息错误:", error);
+      logger.error("处理消息错误");
       sendResponse({ success: false, error: error.message });
       return true;
     }
@@ -75,8 +64,6 @@ export class MessageHandler {
         deepScan: !!(request as any).deepScan,
       });
       logger.log("📄 [Content MessageHandler] 提取网页正文成功", {
-        title: pageData.title,
-        url: pageData.url,
         wordCount: pageData.wordCount,
         contentLength: pageData.content.length,
         isLikelyVirtualList: pageData.isLikelyVirtualList,
@@ -101,7 +88,6 @@ export class MessageHandler {
     logger.info("开始处理显示弹窗", {
       hasText: !!request.text,
       textLength: request.text?.length || 0,
-      textPreview: request.text?.substring(0, 50) + "...",
     });
 
     if (!request.text) {
@@ -128,17 +114,7 @@ export class MessageHandler {
     request: TranslationRequest,
     sendResponse: (response?: any) => void
   ): boolean {
-    logger.log("🔄 [Content MessageHandler] 处理翻译更新", {
-      hasContent: !!request.content,
-      contentLength: request.content?.length || 0,
-      hasReasoning: !!request.reasoningContent,
-      reasoningLength: request.reasoningContent?.length || 0,
-      done: request.done,
-      error: request.error,
-    });
-
     const success = this.popupManager.updateTranslation(request);
-    logger.log("📊 [Content MessageHandler] 更新结果:", { success });
     sendResponse({ success });
     return true;
   }
@@ -153,7 +129,6 @@ export class MessageHandler {
     logger.log("📋 [Content MessageHandler] 选中的文本", {
       hasText: !!selectedText,
       textLength: selectedText?.length || 0,
-      textPreview: selectedText?.substring(0, 50) + "...",
     });
 
     // 只返回选中的文本，不直接显示弹窗

@@ -195,10 +195,10 @@ function releaseStreamReader(
   if (cancel) {
     try {
       void Promise.resolve(reader.cancel()).catch((error) =>
-        silent ? undefined : logger.warn("取消响应流失败:", error)
+        silent ? undefined : logger.warn("取消响应流失败")
       );
     } catch (error) {
-      silent ? undefined : logger.warn("取消响应流失败:", error);
+      silent ? undefined : logger.warn("取消响应流失败");
     }
   }
   try {
@@ -432,7 +432,7 @@ export class TranslationService {
       resultSource
     )
       .catch((error) =>
-        logger.error(resultSource ? "保存本地生词本结果历史失败:" : "保存操作结果历史失败:", error)
+        logger.error(resultSource ? "保存本地生词本结果历史失败" : "保存操作结果历史失败")
       );
     return content;
   }
@@ -472,16 +472,6 @@ export class TranslationService {
     let latestGenUiPreview: GenUiAttachment | undefined;
     let streamFinishReason: string | null = null;
 
-    logger.log("🚀 [TranslationService] 开始翻译", {
-      requestId,
-      target,
-      textLength: text.length,
-      chatMessagesCount: chatMessages?.length || 0,
-      imagesCount: images.length,
-      thinkingEnabled,
-      timestamp: new Date().toISOString(),
-    });
-
     try {
       if (params.responseMode !== undefined && params.responseMode !== "text" && !genUiMode) {
         throw new Error("不支持的响应模式");
@@ -511,7 +501,7 @@ export class TranslationService {
         try {
           savedItem = await findExactJargonItem(jargonTerm);
         } catch (error) {
-          logger.warn("读取生词本自动复用项失败，继续正常翻译:", error);
+          logger.warn("读取生词本自动复用项失败，继续正常翻译");
         }
 
         // 本地读取期间可能发生停止或同目标替换，旧请求不得继续调用模型。
@@ -885,7 +875,7 @@ export class TranslationService {
             autoToolParsed = true;
           } catch (error) {
             genUiValidationFailure = describeGenUiValidationError(error);
-            logger.warn("交互讲解最终校验失败", { reason: genUiValidationFailure });
+            logger.warn("交互讲解最终校验失败");
             genUiWarning = undefined;
           }
         } else if (autoToolState) {
@@ -938,18 +928,6 @@ export class TranslationService {
         return;
       }
 
-      if (autoGenUi) {
-        logger.log("自动交互工具流结束", {
-          requestId,
-          finishReason: streamFinishReason,
-          toolBytes: autoToolBytes,
-          toolName: autoToolState?.name || "none",
-          previewExists: Boolean(latestGenUiPreview),
-          parsed: autoToolParsed,
-          tooLarge: autoToolTooLarge,
-        });
-      }
-
       if (RequestManager.isActiveRequest(requestId)) {
         try {
           await HistoryManager.saveTranslationHistory(
@@ -958,7 +936,7 @@ export class TranslationService {
             reasoningContent
           );
         } catch (error) {
-          logger.error("保存翻译历史失败:", error);
+          logger.error("保存翻译历史失败");
         }
       }
 
@@ -980,7 +958,7 @@ export class TranslationService {
         logger.error("🚀lhg[TranslationService][请求超时]", {
           requestId,
           stage: error.stage,
-          target,
+          target: target.kind,
         });
         if (RequestManager.isActiveRequest(requestId)) {
           await this.sendTranslationError(
@@ -999,7 +977,7 @@ export class TranslationService {
           requestId,
           code: error.code,
           receivedChars: result.length,
-          target,
+          target: target.kind,
         });
         if (RequestManager.isActiveRequest(requestId)) {
           // 与超时路径一致：把已收到的正文与思考内容一并交付，
@@ -1020,11 +998,10 @@ export class TranslationService {
       }
 
       const message = this.normalizeErrorMessage(error);
-      logger.error("翻译过程中出现错误:", error, {
+      logger.error("翻译请求失败", {
         requestId,
-        finishReason: streamFinishReason,
         toolBytes: autoToolBytes,
-        toolName: autoToolState?.name || "none",
+        hasTool: Boolean(autoToolState),
         previewExists: Boolean(latestGenUiPreview),
         parsed: autoToolParsed,
         tooLarge: autoToolTooLarge,
@@ -1122,7 +1099,7 @@ export class TranslationService {
         if (genUiMode) throw new Error(GENUI_FAILURE_TEXT);
         // A malformed provider frame can include draft text in its parse error.
         if (privatePreview) throw new Error("进度预览响应格式无效");
-        logger.error("解析流式响应失败:", error, {
+        logger.error("解析流式响应失败", {
           rawDataLength: line.length,
         });
       }
@@ -1223,7 +1200,7 @@ export class TranslationService {
     if (done) {
       logger.log("📤 [TranslationService] 发送翻译完成", {
         requestId,
-        target,
+        target: target.kind,
         contentLength: content.length,
         reasoningLength: reasoningContent.length,
       });
