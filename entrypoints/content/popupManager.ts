@@ -485,7 +485,7 @@ export class PopupManager {
           >
             <span
               class="translator-vault-source"
-              style="padding: 3px 8px; border-radius: 999px; background: rgba(52, 199, 89, 0.12); color: #248a3d; font-size: calc(12px * var(--ht-font-scale, 1)); font-weight: 600;"
+              style="padding: 3px 8px; border-radius: 999px; background: var(--ht-surface); color: var(--ht-muted); font-size: calc(12px * var(--ht-font-scale, 1)); font-weight: 600;"
             >
               来自生词本
             </span>
@@ -493,7 +493,7 @@ export class PopupManager {
               type="button"
               class="translator-regenerate-btn"
               title="跳过生词本并重新生成"
-              style="padding: 4px 10px; border: 1px solid rgba(52, 199, 89, 0.3); border-radius: 6px; background: transparent; color: #248a3d; font-size: calc(12px * var(--ht-font-scale, 1)); cursor: pointer;"
+              style="padding: 4px 10px; font-size: calc(12px * var(--ht-font-scale, 1)); cursor: pointer;"
             >
               重新生成
             </button>
@@ -504,7 +504,7 @@ export class PopupManager {
               type="button"
               class="translator-stop-btn"
               title="停止生成本次翻译"
-              style="margin-left: 10px; padding: 2px 10px; font-size: calc(12px * var(--ht-font-scale, 1)); line-height: 1.5; font-weight: 500; border: 1px solid; border-radius: 6px; background: transparent; color: inherit; opacity: 0.85; cursor: pointer;"
+              style="margin-left: 10px; padding: 2px 10px; font-size: calc(12px * var(--ht-font-scale, 1)); line-height: 1.5; font-weight: 500; cursor: pointer;"
             >
               停止
             </button>
@@ -512,7 +512,7 @@ export class PopupManager {
               type="button"
               class="translator-retry-btn"
               title="使用原文重新翻译"
-              style="display: none; margin-left: 10px; padding: 2px 10px; font-size: calc(12px * var(--ht-font-scale, 1)); line-height: 1.5; font-weight: 500; border: 1px solid rgba(52, 199, 89, 0.3); border-radius: 6px; background: rgba(52, 199, 89, 0.1); color: #34c759; cursor: pointer;"
+              style="display: none; margin-left: 10px; padding: 2px 10px; font-size: calc(12px * var(--ht-font-scale, 1)); line-height: 1.5; font-weight: 500; cursor: pointer;"
             >
               重试
             </button>

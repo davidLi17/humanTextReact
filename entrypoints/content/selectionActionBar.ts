@@ -650,6 +650,7 @@ export class SelectionActionBar {
   private showNativeDraftError(doc: Document): void {
     const notice = doc.createElement("div");
     notice.className = "translator-font-scale-toast";
+    applyPopupTheme(notice, this.themeMode);
     notice.style.position = "fixed";
     notice.style.zIndex = "2147483647";
     notice.setAttribute("data-translator-element", "true");
