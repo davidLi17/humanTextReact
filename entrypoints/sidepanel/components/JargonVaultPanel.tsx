@@ -507,7 +507,7 @@ export default function JargonVaultPanel({
             {items.length === 0 ? (
               <>
                 <div className="empty-book-icon">
-                  <BookOne theme="two-tone" size="48" fill={["#6366f1", "#e0e7ff"]} />
+                  <BookOne theme="two-tone" size="48" fill={["var(--color-action)", "var(--color-primary-light)"]} />
                 </div>
                 <h3 className="empty-title">生词本空空如也</h3>
                 <p className="empty-desc">
@@ -586,7 +586,7 @@ export default function JargonVaultPanel({
                     <Star
                       theme={item.isStarred ? "filled" : "outline"}
                       size="16"
-                      fill={item.isStarred ? "#f59e0b" : "currentColor"}
+                      fill={item.isStarred ? "var(--color-warning)" : "currentColor"}
                     />
                   </button>
                 </div>
@@ -662,8 +662,8 @@ export default function JargonVaultPanel({
                 >
                   {copiedId === item.id ? (
                     <>
-                      <CheckOne theme="filled" size="13" fill="#10b981" />
-                      <span style={{ color: "#10b981" }}>已复制</span>
+                      <CheckOne theme="filled" size="13" fill="var(--color-success)" />
+                      <span style={{ color: "var(--color-success)" }}>已复制</span>
                     </>
                   ) : (
                     <>

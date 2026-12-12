@@ -18,7 +18,7 @@
     color: var(--color-text-secondary);
 
     a {
-      color: var(--color-primary);
+      color: var(--color-link);
     }
   }
 
@@ -37,12 +37,17 @@
 
   & .grounded-evidence-item button {
     border: 1px solid var(--color-border);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 4px 7px;
-    background: var(--color-bg-primary);
-    color: var(--color-primary);
+    background: var(--color-bg-secondary);
+    color: var(--color-text-secondary);
     cursor: pointer;
     font: inherit;
+
+    &:hover:not(:disabled) {
+      background: var(--color-bg-hover);
+      border-color: var(--color-border-hover);
+    }
   }
 
   & .grounded-evidence-quote {
@@ -55,8 +60,8 @@
     margin: 6px 0 0;
     overflow: auto;
     padding: 8px;
-    border-radius: 6px;
-    background: var(--color-bg-primary);
+    border-radius: 8px;
+    background: var(--color-code-block);
     color: var(--color-text-primary);
     font: inherit;
     white-space: pre-wrap;
@@ -65,7 +70,7 @@
 
   mark {
     border-radius: 2px;
-    background: rgba(250, 204, 21, 0.45);
-    color: inherit;
+    background: var(--color-primary-light);
+    color: var(--color-text-primary);
   }
 }
