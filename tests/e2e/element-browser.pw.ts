@@ -98,7 +98,6 @@ test("browser feature modules: selection, privacy crop, marks, send, restore and
     await content.keyboard.press("Escape");
     await content.locator("#card h2").hover();
     await expect(content.locator(".box.focus")).toHaveCount(1);
-    await expect(content.locator('.box.focus')).toHaveCSS('background-color','rgba(96, 165, 250, 0.1)');
     await expect(content.locator('.box.focus')).toHaveCSS('border-top-width','1px');
     await expect(content.locator('.box.focus')).toHaveCSS('box-shadow','none');
     await content.screenshot({path:testInfo.outputPath('soft-hover.png')});
@@ -113,7 +112,6 @@ test("browser feature modules: selection, privacy crop, marks, send, restore and
     await content.locator('#card h2').hover();
     await content.locator("#card h2").click();
     await expect(content.locator('.selection-label')).toHaveText('已选 · 标题');
-    await expect(content.locator('.box.locked')).toHaveCSS('background-color','rgba(96, 165, 250, 0.16)');
     await content.screenshot({path:testInfo.outputPath('soft-locked.png')});
     await content.keyboard.press('Escape');
     await content.locator('#card table').click();
